@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Copy, Shuffle, Users } from "lucide-react";
 import { cardOptions, winningRules, type Game, type WinRule } from "../../shared/game";
 import { api } from "../lib/api";
+import { cardCelebration } from "../lib/card-celebration";
 import { useLanguage, type Text } from "../lib/language";
 import { saveGame } from "./home";
 
@@ -163,12 +164,27 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
   const [error, setError] = useState(
     initial.failed ? t("Your browser could not save your marks.") : "",
   );
+  const [celebration, setCelebration] = useState<
+    (NonNullable<ReturnType<typeof cardCelebration>> & { id: number }) | null
+  >(null);
+  useEffect(() => {
+    if (!celebration) return;
+    const timer = window.setTimeout(() => setCelebration(null), 1200);
+    return () => window.clearTimeout(timer);
+  }, [celebration]);
   const options = cardOptions(game, number);
   function toggle(option: number) {
-    const next = marks.includes(option)
-      ? marks.filter((item) => item !== option)
-      : [...marks, option];
+    const removing = marks.includes(option);
+    const next = removing ? marks.filter((item) => item !== option) : [...marks, option];
     setMarks(next);
+    if (removing) {
+      if (celebration?.options.includes(option)) setCelebration(null);
+    } else {
+      const completed = cardCelebration(options, game.size, next, option);
+      if (completed) {
+        setCelebration((previous) => ({ ...completed, id: (previous?.id ?? 0) + 1 }));
+      }
+    }
     try {
       localStorage.setItem(key, JSON.stringify(next));
     } catch {
@@ -195,6 +211,18 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
           {status || error}
         </p>
       )}
+      <p className="sr-only" role="status">
+        {celebration &&
+          t(
+            celebration.kind === "full"
+              ? "Full card complete!"
+              : celebration.kind === "both"
+                ? "Row and column complete!"
+                : celebration.kind === "row"
+                  ? "Row complete!"
+                  : "Column complete!",
+          )}
+      </p>
       <div
         className="bingo-grid"
         style={{ gridTemplateColumns: `repeat(${game.size}, minmax(0, 1fr))` }}
@@ -211,6 +239,9 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
               <Check className="square-check" size={16} aria-hidden="true" />
             )}
             <span>{game.options[option]}</span>
+            {celebration?.options.includes(option) && (
+              <span className="square-celebration" key={celebration.id} aria-hidden="true" />
+            )}
           </button>
         ))}
       </div>
@@ -333,11 +364,7 @@ export function Organizer({ id }: { id: string }) {
           </div>
           <div className="panel draw-panel stack">
             <p className="eyebrow">{t("Latest draw")}</p>
-            <div className="latest-draw">
-              {game.draws.length
-                ? game.options[game.draws[game.draws.length - 1]]
-                : t("Ready when you are!")}
-            </div>
+            <LatestDraw game={game} />
             {game.type !== "youtube" && (
               <button
                 className="primary"
@@ -443,6 +470,26 @@ export function Organizer({ id }: { id: string }) {
           )}
         </aside>
       </div>
+    </div>
+  );
+}
+
+function LatestDraw({ game }: { game: Game }) {
+  const { t } = useLanguage();
+  const previous = useRef(game.draws);
+  const [animation, setAnimation] = useState(0);
+  const latest = game.draws.at(-1);
+  useEffect(() => {
+    if (latest !== undefined && !previous.current.includes(latest)) {
+      setAnimation((value) => value + 1);
+    }
+    previous.current = game.draws;
+  }, [game.draws, latest]);
+  return (
+    <div className="latest-draw">
+      <span className={animation ? "draw-reveal" : ""} key={animation}>
+        {latest === undefined ? t("Ready when you are!") : game.options[latest]}
+      </span>
     </div>
   );
 }

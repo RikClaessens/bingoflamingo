@@ -150,7 +150,9 @@ export function Home() {
         )}
         <section id="create" className="panel create-panel">
           <div className="section-title">
-            <span className="badge">✦</span>
+            <span className="badge" aria-hidden="true">
+              <span>✦</span>
+            </span>
             <div>
               <h2>{t("Create a game")}</h2>
               <p>{t("A little party in every card.")}</p>
