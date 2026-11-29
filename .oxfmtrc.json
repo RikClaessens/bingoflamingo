@@ -1,0 +1,9 @@
+{
+  "ignorePatterns": [
+    "src/routeTree.gen.ts",
+    "dist/**",
+    "cdk.out/**",
+    ".tanstack/**",
+    "pnpm-lock.yaml"
+  ]
+}
