@@ -11,7 +11,13 @@ import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { z } from "zod";
-import { createGameSchema, numberOptions, winRuleSchema, type Game } from "../shared/game.ts";
+import {
+  createGameSchema,
+  numberOptions,
+  rulesSchema,
+  rulesForSize,
+  type Game,
+} from "../shared/game.ts";
 import { LocalStore } from "./local-store.ts";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
@@ -270,9 +276,12 @@ export async function handler(
           : game.draws.filter((entry) => entry !== input.option);
         next = { ...game, draws, version: game.version + 1 };
       } else if (match[2] === "rules") {
-        const input = z.object({ rules: z.array(winRuleSchema).min(1).max(4) }).parse(body);
+        const input = z.object({ rules: rulesSchema }).parse(body);
         if (new Set(input.rules).size !== input.rules.length) {
           return json(400, { error: "Winning patterns must be unique." });
+        }
+        if (input.rules.some((rule) => !rulesForSize(game.size).includes(rule))) {
+          return json(400, { error: "Invalid winning patterns for this card size." });
         }
         next = { ...game, rules: input.rules, version: game.version + 1 };
       } else {

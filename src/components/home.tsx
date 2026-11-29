@@ -161,7 +161,7 @@ export function Home() {
         title,
         type,
         size,
-        rules: ["row"],
+        rules: ["lines"],
         options:
           type === "free"
             ? lines(options)

@@ -167,6 +167,21 @@ describe("game API", () => {
         .statusCode,
     ).toBe(403);
   });
+  it("accepts multiple-line thresholds and rejects thresholds outside the card size", async () => {
+    const result = await handler(
+      event("PATCH", `/games/${id}/rules`, { version: 3, rules: ["lines-2"] }, token),
+    );
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body ?? "{}")).toMatchObject({
+      draws: game.draws,
+      rules: ["lines-2"],
+      version: 4,
+    });
+    expect(
+      (await handler(event("PATCH", `/games/${id}/rules`, { version: 3, rules: ["row-4"] }, token)))
+        .statusCode,
+    ).toBe(400);
+  });
   it("resets draws and advances the round with an authorized conditional write", async () => {
     const denied = await handler(event("PATCH", `/games/${id}/reset`, { version: 3 }));
     expect(denied.statusCode).toBe(403);

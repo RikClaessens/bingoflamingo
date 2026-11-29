@@ -1,8 +1,34 @@
 import { z } from "zod";
 
 export const sizeSchema = z.union([z.literal(4), z.literal(5), z.literal(6)]);
-export const winRuleSchema = z.enum(["row", "column", "diagonal", "full"]);
+export const winRuleSchema = z.enum([
+  "row",
+  "column",
+  "diagonal",
+  "full",
+  "row-2",
+  "row-3",
+  "row-4",
+  "row-5",
+  "column-2",
+  "column-3",
+  "column-4",
+  "column-5",
+  "lines",
+  "lines-2",
+  "lines-3",
+  "lines-4",
+  "lines-5",
+]);
 export type WinRule = z.infer<typeof winRuleSchema>;
+export const rulesSchema = z.array(winRuleSchema).min(1).max(17);
+
+export function rulesForSize(size: number): WinRule[] {
+  return winRuleSchema.options.filter((rule) => {
+    const count = Number(rule.split("-")[1]);
+    return !count || count < size;
+  });
+}
 
 export const createGameSchema = z
   .object({
@@ -10,7 +36,7 @@ export const createGameSchema = z
     type: z.enum(["numbers", "free", "youtube"]),
     size: sizeSchema,
     options: z.array(z.string().trim().min(1).max(160)).max(150),
-    rules: z.array(winRuleSchema).min(1).max(4),
+    rules: rulesSchema,
     names: z.array(z.string().trim().min(1).max(80)).max(100),
     playlistId: z
       .string()
@@ -28,6 +54,16 @@ export const createGameSchema = z
       .optional(),
   })
   .superRefine((game, context) => {
+    if (
+      new Set(game.rules).size !== game.rules.length ||
+      game.rules.some((rule) => !rulesForSize(game.size).includes(rule))
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Invalid winning patterns for this card size.",
+        path: ["rules"],
+      });
+    }
     if (game.type !== "numbers" && game.options.length < minimumOptions(game.size)) {
       context.addIssue({
         code: "custom",
@@ -102,15 +138,28 @@ export function winningRules(
   const drawn = new Set(draws);
   const marked = (row: number, column: number) => drawn.has(card[row * size + column]);
   return rules.filter((rule) => {
-    if (rule === "row") {
-      return Array.from({ length: size }, (_, row) =>
+    if (rule === "lines" || rule.startsWith("lines-")) {
+      const rows = Array.from({ length: size }, (_, row) =>
         Array.from({ length: size }, (_, column) => marked(row, column)).every(Boolean),
-      ).some(Boolean);
-    }
-    if (rule === "column") {
-      return Array.from({ length: size }, (_, column) =>
+      ).filter(Boolean).length;
+      const columns = Array.from({ length: size }, (_, column) =>
         Array.from({ length: size }, (_, row) => marked(row, column)).every(Boolean),
-      ).some(Boolean);
+      ).filter(Boolean).length;
+      return Math.max(rows, columns) >= Number(rule.split("-")[1] ?? 1);
+    }
+    if (rule === "row" || rule.startsWith("row-")) {
+      return (
+        Array.from({ length: size }, (_, row) =>
+          Array.from({ length: size }, (_, column) => marked(row, column)).every(Boolean),
+        ).filter(Boolean).length >= Number(rule.split("-")[1] ?? 1)
+      );
+    }
+    if (rule === "column" || rule.startsWith("column-")) {
+      return (
+        Array.from({ length: size }, (_, column) =>
+          Array.from({ length: size }, (_, row) => marked(row, column)).every(Boolean),
+        ).filter(Boolean).length >= Number(rule.split("-")[1] ?? 1)
+      );
     }
     if (rule === "diagonal") {
       return [0, 1].some((direction) =>

@@ -36,4 +36,38 @@ describe("bingo cards", () => {
       "full",
     ]);
   });
+
+  it.each([4, 5, 6])("counts completed rows and columns on %i-square cards", (size) => {
+    const card = Array.from({ length: size * size }, (_, index) => index);
+    const twoRows = card.slice(0, size * 2);
+    expect(winningRules(card, size, twoRows, ["row-2", "row-3", "column-2", "full"])).toEqual([
+      "row-2",
+    ]);
+    const twoColumns = card.filter((_, index) => index % size < 2);
+    expect(winningRules(card, size, twoColumns, ["column-2", "column-3", "row-2", "full"])).toEqual(
+      ["column-2"],
+    );
+    expect(winningRules(card, size, twoRows.slice(1), ["row-2"])).toEqual([]);
+    expect(winningRules(card, size, card.slice(0, -1), ["full"])).toEqual([]);
+    expect(winningRules(card, size, card, ["full"])).toEqual(["full"]);
+  });
+
+  it("rejects row thresholds too large for the card", () => {
+    const input = { title: "Fun", type: "numbers", size: 4, options: [], names: [] };
+    expect(
+      createGameSchema.safeParse({ ...input, rules: ["row-3", "column-3", "full"] }).success,
+    ).toBe(true);
+    expect(createGameSchema.safeParse({ ...input, rules: ["row-4"] }).success).toBe(false);
+  });
+
+  it("accepts the requested number of rows or columns without treating mixed lines as one orientation", () => {
+    const card = Array.from({ length: 25 }, (_, index) => index);
+    expect(winningRules(card, 5, card.slice(0, 10), ["lines-2", "lines-3"])).toEqual(["lines-2"]);
+    const columns = card.filter((_, index) => index % 5 < 2);
+    expect(winningRules(card, 5, columns, ["lines-2", "full"])).toEqual(["lines-2"]);
+    const mixed = [
+      ...new Set([...card.slice(0, 5), ...card.filter((_, index) => index % 5 === 0)]),
+    ];
+    expect(winningRules(card, 5, mixed, ["lines", "lines-2"])).toEqual(["lines"]);
+  });
 });

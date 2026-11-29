@@ -22,6 +22,21 @@ const translations = {
   "YouTube player failed to load.": "De YouTube-speler kon niet worden geladen.",
   "Card size": "Kaartformaat",
   "Winning patterns": "Winnende patronen",
+  "Game setup": "Spel instellen",
+  "Live game": "Live spelen",
+  "1 row": "1 rij",
+  "1 column": "1 kolom",
+  "1 row or column": "1 rij of kolom",
+  "{count} rows or columns": "{count} rijen of kolommen",
+  "Current patterns": "Huidige patronen",
+  "{count} rows": "{count} rijen",
+  "{count} columns": "{count} kolommen",
+  "Draw-based markings, not players' personal marks.":
+    "Markeringen op basis van trekkingen, niet van spelers.",
+  "View card": "Bekijk kaart",
+  "Draw corrections": "Trekkingen aanpassen",
+  Drawn: "Getrokken",
+  "Card links": "Kaartlinks",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",
   Row: "Rij",
   Column: "Kolom",
@@ -115,6 +130,8 @@ const translations = {
 export type Text = keyof typeof translations;
 type Language = "en" | "nl";
 const errorTranslations: Record<string, string> = {
+  "Invalid winning patterns for this card size.":
+    "Ongeldige winnende patronen voor dit kaartformaat.",
   "Game not found or expired.": "Spel niet gevonden of verlopen.",
   "Organizer link required.": "De spelleiderlink is vereist.",
   "Invalid option.": "Ongeldige optie.",

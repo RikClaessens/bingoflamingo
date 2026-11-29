@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, Copy, RotateCcw, Shuffle, Users } from "lucide-react";
-import { Dialog } from "radix-ui";
-import { cardOptions, winningRules, type Game, type WinRule } from "../../shared/game";
+import { Dialog, Tabs, ToggleGroup } from "radix-ui";
+import {
+  cardOptions,
+  rulesForSize,
+  winningRules,
+  type Game,
+  type WinRule,
+} from "../../shared/game";
 import { api } from "../lib/api";
 import { cardCelebration } from "../lib/card-celebration";
 import { cardMarksKey, readCardMarks } from "../lib/card-marks";
-import { useLanguage, type Text } from "../lib/language";
+import { useLanguage } from "../lib/language";
 import { saveGame } from "./home";
 
 function useGame(id: string) {
@@ -372,213 +378,313 @@ export function Organizer({ id }: { id: string }) {
           {error}
         </p>
       )}
-      <div className="organizer-grid">
-        <section className="stack">
-          <div className="panel stack">
-            <h2>{t("Your secret organizer link")}</h2>
-            <p>{t("Keep this link safe. Anyone with it can control the game.")}</p>
-            {token ? (
-              <CopyLink path={`/${id}/organize#${token}`} label={t("Copy link")} />
-            ) : (
-              <p className="error">
-                {t("The organizer link is missing. Open your saved secret link.")}
-              </p>
-            )}
-            <CopyLink path={`/${id}/players`} label={t("Share player page")} />
-            <p>{t("Share this page so players can pick their name.")}</p>
-          </div>
-          <div className="panel stack">
-            <h2>{t("Winning patterns")}</h2>
-            <p>{t("You can change winning patterns at any time.")}</p>
-            <div className="choice-row">
-              {(
-                [
-                  ["row", "Row"],
-                  ["column", "Column"],
-                  ["diagonal", "Diagonal"],
-                  ["full", "Full card"],
-                ] as [WinRule, Text][]
-              ).map(([rule, label]) => {
-                const checked = game.rules.includes(rule);
-                return (
-                  <label className={`choice ${checked ? "selected" : ""}`} key={rule}>
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={busy || !token || (checked && game.rules.length === 1)}
-                      onChange={(event) =>
-                        void changeRules(
-                          event.target.checked
-                            ? [...game.rules, rule]
-                            : game.rules.filter((item) => item !== rule),
-                        )
-                      }
-                    />
-                    {t(label)}
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-          <div className="panel draw-panel stack">
-            <p className="eyebrow">{t("Latest draw")}</p>
-            <LatestDraw game={game} />
-            {game.type !== "youtube" && (
-              <button
-                className="primary"
-                type="button"
-                disabled={busy || !token || game.draws.length === game.options.length}
-                onClick={randomDraw}
+      <Tabs.Root defaultValue="live" className="organizer-tabs">
+        <Tabs.List className="organizer-tab-list" aria-label={t("Organizer")}>
+          <Tabs.Trigger className="organizer-tab" value="setup">
+            {t("Game setup")}
+          </Tabs.Trigger>
+          <Tabs.Trigger className="organizer-tab" value="live">
+            {t("Live game")}
+          </Tabs.Trigger>
+        </Tabs.List>
+        <Tabs.Content value="setup" className="stack">
+          <SetupLinks game={game} token={token} />
+        </Tabs.Content>
+        <Tabs.Content value="live" forceMount className="live-content">
+          <div className="organizer-grid live-grid">
+            <div className="panel stack win-panel">
+              <h2>{t("Winning patterns")}</h2>
+              <ToggleGroup.Root
+                type="single"
+                className="choice-row win-toggles"
+                value={game.rules.length === 1 ? game.rules[0] : ""}
+                disabled={busy || !token}
+                aria-label={t("Winning patterns")}
+                onValueChange={(value) => {
+                  if (!value) return;
+                  const rules = rulesForSize(game.size).filter((rule) => rule === value);
+                  void changeRules(rules);
+                }}
               >
-                <Shuffle size={18} />{" "}
-                {game.draws.length === game.options.length
-                  ? t("All options have been drawn!")
-                  : t("Next draw")}
-              </button>
-            )}
-            {game.type === "youtube" && game.playlistId && (
-              <>
-                <p>
-                  {t(
-                    "Play the playlist here. Songs are drawn when playback starts; you can adjust draws below.",
-                  )}
-                </p>
-                <YoutubePlayer
-                  key={game.round ?? 0}
-                  game={game}
-                  onPlay={(index) => {
-                    if (!game.draws.includes(index) && !busy) void draw(index, true);
-                  }}
-                />
-              </>
-            )}
-          </div>
-          <div className="panel stack">
-            <h2>{t("Draw history")}</h2>
-            <p>
-              {game.draws.length === 0
-                ? t("No draws yet")
-                : [...game.draws]
-                    .reverse()
-                    .map((option) => game.options[option])
-                    .join(" · ")}
-            </p>
-            <h3>{t("Mark or unmark a draw")}</h3>
-            <div className="draw-options">
-              {game.options.map((option, index) => (
-                <button
-                  type="button"
-                  className={`draw-option ${game.draws.includes(index) ? "selected" : ""}`}
-                  aria-pressed={game.draws.includes(index)}
-                  key={index}
-                  disabled={busy || !token}
-                  onClick={() => void draw(index, !game.draws.includes(index))}
-                >
-                  {option}
-                </button>
-              ))}
+                {rulesForSize(game.size)
+                  .filter(
+                    (rule) => rule === "full" || rule === "lines" || rule.startsWith("lines-"),
+                  )
+                  .sort((a, b) => {
+                    const order = (rule: WinRule) =>
+                      rule === "full" ? game.size : Number(rule.split("-")[1] ?? 1);
+                    return order(a) - order(b);
+                  })
+                  .map((rule) => (
+                    <ToggleGroup.Item
+                      className="choice"
+                      value={rule}
+                      key={rule}
+                      disabled={
+                        busy || !token || (game.rules.length === 1 && game.rules.includes(rule))
+                      }
+                    >
+                      <RuleLabel rule={rule} />
+                    </ToggleGroup.Item>
+                  ))}
+              </ToggleGroup.Root>
+              <small>
+                {t("Current patterns")}:{" "}
+                {game.rules.map((rule) => (
+                  <span key={rule}>
+                    <RuleLabel rule={rule} />{" "}
+                  </span>
+                ))}
+              </small>
             </div>
-            <Dialog.Root
-              open={resetOpen}
-              onOpenChange={(open) => {
-                if (!open) setResetError("");
-                setResetOpen(open);
-              }}
-            >
-              <Dialog.Trigger asChild>
-                <button className="secondary" type="button" disabled={busy || !token}>
-                  <RotateCcw size={17} aria-hidden="true" /> {t("Reset game")}
-                </button>
-              </Dialog.Trigger>
-              <Dialog.Portal>
-                <Dialog.Overlay className="dialog-overlay" />
-                <Dialog.Content
-                  className="dialog stack"
-                  onEscapeKeyDown={(event) => {
-                    if (busy) event.preventDefault();
-                  }}
-                  onInteractOutside={(event) => {
-                    if (busy) event.preventDefault();
-                  }}
+            <div className="panel draw-panel stack">
+              <p className="eyebrow">{t("Latest draw")}</p>
+              <LatestDraw game={game} />
+              {game.type !== "youtube" && (
+                <button
+                  className="primary"
+                  type="button"
+                  disabled={busy || !token || game.draws.length === game.options.length}
+                  onClick={randomDraw}
                 >
-                  <Dialog.Title asChild>
-                    <h2>{t("Reset game?")}</h2>
-                  </Dialog.Title>
-                  <Dialog.Description>
+                  <Shuffle size={18} />{" "}
+                  {game.draws.length === game.options.length
+                    ? t("All options have been drawn!")
+                    : t("Next draw")}
+                </button>
+              )}
+              {game.type === "youtube" && game.playlistId && (
+                <>
+                  <p>
                     {t(
-                      "This clears all draws and player marks for a fresh round. Cards, players, links and winning patterns stay the same. Player cards update on refresh or reconnection.",
+                      "Play the playlist here. Songs are drawn when playback starts; you can adjust draws below.",
                     )}
-                  </Dialog.Description>
-                  {resetError && (
-                    <p className="error" role="alert">
-                      {resetError}
+                  </p>
+                  <YoutubePlayer
+                    key={game.round ?? 0}
+                    game={game}
+                    onPlay={(index) => {
+                      if (!game.draws.includes(index) && !busy) void draw(index, true);
+                    }}
+                  />
+                </>
+              )}
+            </div>
+            <OnlinePlayers game={game} cards={online} error={presence.error} />
+            <div className="panel stack history-panel">
+              <h2>{t("Draw history")}</h2>
+              <p>
+                {game.draws.length === 0
+                  ? t("No draws yet")
+                  : [...game.draws]
+                      .reverse()
+                      .map((option) => game.options[option])
+                      .join(" · ")}
+              </p>
+              <details className="draw-corrections">
+                <summary>{t("Draw corrections")}</summary>
+                <h3>{t("Mark or unmark a draw")}</h3>
+                <div className="draw-options">
+                  {game.options.map((option, index) => (
+                    <button
+                      type="button"
+                      className={`draw-option ${game.draws.includes(index) ? "selected" : ""}`}
+                      aria-pressed={game.draws.includes(index)}
+                      key={index}
+                      disabled={busy || !token}
+                      onClick={() => void draw(index, !game.draws.includes(index))}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              </details>
+              <Dialog.Root
+                open={resetOpen}
+                onOpenChange={(open) => {
+                  if (!open) setResetError("");
+                  setResetOpen(open);
+                }}
+              >
+                <Dialog.Trigger asChild>
+                  <button className="secondary" type="button" disabled={busy || !token}>
+                    <RotateCcw size={17} aria-hidden="true" /> {t("Reset game")}
+                  </button>
+                </Dialog.Trigger>
+                <Dialog.Portal>
+                  <Dialog.Overlay className="dialog-overlay" />
+                  <Dialog.Content
+                    className="dialog stack"
+                    onEscapeKeyDown={(event) => {
+                      if (busy) event.preventDefault();
+                    }}
+                    onInteractOutside={(event) => {
+                      if (busy) event.preventDefault();
+                    }}
+                  >
+                    <Dialog.Title asChild>
+                      <h2>{t("Reset game?")}</h2>
+                    </Dialog.Title>
+                    <Dialog.Description>
+                      {t(
+                        "This clears all draws and player marks for a fresh round. Cards, players, links and winning patterns stay the same. Player cards update on refresh or reconnection.",
+                      )}
+                    </Dialog.Description>
+                    {resetError && (
+                      <p className="error" role="alert">
+                        {resetError}
+                      </p>
+                    )}
+                    <div className="dialog-actions">
+                      <Dialog.Close asChild>
+                        <button className="secondary" type="button" disabled={busy}>
+                          {t("Cancel")}
+                        </button>
+                      </Dialog.Close>
+                      <button className="primary" type="button" disabled={busy} onClick={resetGame}>
+                        {t("Reset game")}
+                      </button>
+                    </div>
+                  </Dialog.Content>
+                </Dialog.Portal>
+              </Dialog.Root>
+            </div>
+          </div>
+        </Tabs.Content>
+      </Tabs.Root>
+    </div>
+  );
+}
+
+function RuleLabel({ rule }: { rule: WinRule }) {
+  const { t } = useLanguage();
+  if (rule === "full") return t("Full card");
+  if (rule === "diagonal") return t("Diagonal");
+  const count = Number(rule.split("-")[1] ?? 1);
+  if (rule === "lines" || rule.startsWith("lines-")) {
+    return count === 1 ? t("1 row or column") : t("{count} rows or columns", { count });
+  }
+  return rule.startsWith("row")
+    ? count === 1
+      ? t("1 row")
+      : t("{count} rows", { count })
+    : count === 1
+      ? t("1 column")
+      : t("{count} columns", { count });
+}
+
+function SetupLinks({ game, token }: { game: Game; token: string }) {
+  const { t } = useLanguage();
+  return (
+    <>
+      <div className="panel stack">
+        <h2>{t("Your secret organizer link")}</h2>
+        <p>{t("Keep this link safe. Anyone with it can control the game.")}</p>
+        {token ? (
+          <CopyLink path={`/${game.id}/organize#${token}`} label={t("Copy link")} />
+        ) : (
+          <p className="error">
+            {t("The organizer link is missing. Open your saved secret link.")}
+          </p>
+        )}
+        <CopyLink path={`/${game.id}/players`} label={t("Share player page")} />
+        <p>{t("Share this page so players can pick their name.")}</p>
+        <a className="secondary" href={`/${game.id}`}>
+          {t("Enter a card number")}
+        </a>
+      </div>
+      <div className="panel stack">
+        <h2>{t("Card links")}</h2>
+        {game.names.length === 0 ? (
+          <p>{t("This game has no named players yet.")}</p>
+        ) : (
+          <ul className="player-list">
+            {game.names.map((name, index) => (
+              <li key={index}>
+                <a href={`/${game.id}/cards/${index + 1}`}>
+                  {name} · {t("Card")} {index + 1}
+                </a>
+                <CopyLink path={`/${game.id}/cards/${index + 1}`} label={t("Copy link")} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
+  );
+}
+
+function OnlinePlayers({ game, cards, error }: { game: Game; cards: number[]; error: unknown }) {
+  const { t, errorMessage } = useLanguage();
+  const players = cards
+    .map((number) => {
+      const options = cardOptions(game, number);
+      return { number, options, wins: winningRules(options, game.size, game.draws, game.rules) };
+    })
+    .sort((a, b) => Number(b.wins.length > 0) - Number(a.wins.length > 0) || a.number - b.number);
+  return (
+    <aside className="panel stack live-players">
+      <h2>
+        <Users size={18} aria-hidden="true" /> {t("Online players")} ({cards.length})
+      </h2>
+      <small>{t("Draw-based markings, not players' personal marks.")}</small>
+      {!!error && (
+        <p className="error" role="alert">
+          {errorMessage(error)}
+        </p>
+      )}
+      {players.length === 0 ? (
+        <p>{t("No players online yet.")}</p>
+      ) : (
+        <ul className="compact-online-list">
+          {players.map(({ number, options, wins }) => (
+            <li key={number}>
+              <details>
+                <summary>
+                  <span className="online-dot" aria-hidden="true" />
+                  <span className="online-name">
+                    {game.names[number - 1] ?? `${t("Card")} ${number}`}
+                  </span>
+                  {wins.length > 0 && (
+                    <strong className="bingo-status">{t("Potential bingo!")}</strong>
+                  )}
+                </summary>
+                <div className="online-card-details">
+                  {wins.length > 0 && (
+                    <p className="online-win-rules">
+                      {wins.map((rule) => (
+                        <span key={rule}>
+                          <RuleLabel rule={rule} />
+                        </span>
+                      ))}
                     </p>
                   )}
-                  <div className="dialog-actions">
-                    <Dialog.Close asChild>
-                      <button className="secondary" type="button" disabled={busy}>
-                        {t("Cancel")}
-                      </button>
-                    </Dialog.Close>
-                    <button className="primary" type="button" disabled={busy} onClick={resetGame}>
-                      {t("Reset game")}
-                    </button>
+                  <div
+                    className="mini-card"
+                    style={{ gridTemplateColumns: `repeat(${game.size}, minmax(0, 1fr))` }}
+                  >
+                    {options.map((option) => (
+                      <span key={option} className={game.draws.includes(option) ? "drawn" : ""}>
+                        {game.options[option]}
+                        {game.draws.includes(option) && <Check size={10} aria-label={t("Drawn")} />}
+                      </span>
+                    ))}
                   </div>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
-          </div>
-        </section>
-        <aside className="stack">
-          <div className="panel stack">
-            <h2>
-              <Users size={20} /> {t("Online players")} ({online.length})
-            </h2>
-            {presence.error && (
-              <p role="alert" className="error">
-                {errorMessage(presence.error)}
-              </p>
-            )}
-            {online.length === 0 ? (
-              <p>{t("No players online yet.")}</p>
-            ) : (
-              <ul className="online-list">
-                {online.map((number) => {
-                  const wins = winningRules(
-                    cardOptions(game, number),
-                    game.size,
-                    game.draws,
-                    game.rules,
-                  );
-                  return (
-                    <li key={number}>
-                      <span className="online-dot" />
-                      <span>{game.names[number - 1] ?? `${t("Card")} ${number}`}</span>
-                      {wins.length > 0 && <strong>🎉 {t("Potential bingo!")}</strong>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-          {game.names.length > 0 && (
-            <div className="panel stack">
-              <h2>{t("Players")}</h2>
-              <ul className="player-list">
-                {game.names.map((name, index) => (
-                  <li key={index}>
-                    <span>
-                      {name} · {t("Card")} {index + 1}
-                    </span>
-                    <CopyLink path={`/${id}/cards/${index + 1}`} label={t("Copy link")} />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </aside>
-      </div>
-    </div>
+                  <a
+                    className="back"
+                    href={`/${game.id}/cards/${number}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t("View card")}
+                  </a>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </aside>
   );
 }
 
