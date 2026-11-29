@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
+  cacheDir: process.env.BINGO_VITE_CACHE ?? "node_modules/.vite",
   plugins: [tailwindcss(), tanstackStart({ spa: { enabled: true } }), react()],
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   server: {

@@ -450,68 +450,33 @@ export function Organizer({ id }: { id: string }) {
   );
 }
 
-type YouTubePlayer = { destroy: () => void; getVideoUrl: () => string };
-type YouTubeApi = { Player: new (element: HTMLElement, options: object) => YouTubePlayer };
-declare global {
-  interface Window {
-    YT?: YouTubeApi;
-    onYouTubeIframeAPIReady?: () => void;
-  }
-}
-let youtubeReady: Promise<YouTubeApi> | undefined;
-function loadYouTube(): Promise<YouTubeApi> {
-  if (window.YT) return Promise.resolve(window.YT);
-  if (!youtubeReady)
-    youtubeReady = new Promise((resolve, reject) => {
-      window.onYouTubeIframeAPIReady = () =>
-        window.YT ? resolve(window.YT) : reject(new Error("YouTube player failed to load."));
-      const script = document.createElement("script");
-      script.src = "https://www.youtube.com/iframe_api";
-      script.onerror = () => reject(new Error("YouTube player failed to load."));
-      document.head.appendChild(script);
-    });
-  return youtubeReady;
-}
 function YoutubePlayer({ game, onPlay }: { game: Game; onPlay: (index: number) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const { t } = useLanguage();
+  const ref = useRef<HTMLIFrameElement>(null);
   const callback = useRef(onPlay);
   callback.current = onPlay;
   const videoIds = useRef(game.videoIds);
   videoIds.current = game.videoIds;
   const [error, setError] = useState("");
   useEffect(() => {
-    let player: YouTubePlayer | undefined;
-    let cancelled = false;
-    void loadYouTube()
-      .then((youtube) => {
-        if (cancelled || !ref.current) return;
-        player = new youtube.Player(ref.current, {
-          width: "100%",
-          height: "250",
-          playerVars: {
-            listType: "playlist",
-            list: game.playlistId,
-            playsinline: 1,
-            origin: window.location.origin,
-          },
-          events: {
-            onStateChange: (event: { data: number; target: YouTubePlayer }) => {
-              if (event.data !== 1) return;
-              const video = new URL(event.target.getVideoUrl()).searchParams.get("v");
-              const index = videoIds.current?.indexOf(video ?? "") ?? -1;
-              if (index >= 0) callback.current(index);
-            },
-          },
-        });
-      })
-      .catch((failure: unknown) =>
-        setError(failure instanceof Error ? failure.message : "YouTube failed to load."),
-      );
+    function receive(event: MessageEvent<unknown>) {
+      if (event.source !== ref.current?.contentWindow || event.origin !== "null") return;
+      if (typeof event.data !== "object" || event.data === null || !("type" in event.data)) return;
+      if (event.data.type === "youtube-error") setError(t("YouTube player failed to load."));
+      if (
+        event.data.type === "youtube-playing" &&
+        "videoId" in event.data &&
+        typeof event.data.videoId === "string"
+      ) {
+        const index = videoIds.current?.indexOf(event.data.videoId) ?? -1;
+        if (index >= 0) callback.current(index);
+      }
+    }
+    window.addEventListener("message", receive);
     return () => {
-      cancelled = true;
-      player?.destroy();
+      window.removeEventListener("message", receive);
     };
-  }, [game.playlistId]);
+  }, [t]);
   return (
     <>
       {error && (
@@ -519,7 +484,14 @@ function YoutubePlayer({ game, onPlay }: { game: Game; onPlay: (index: number) =
           {error}
         </p>
       )}
-      <div className="youtube-player" ref={ref} />
+      <iframe
+        ref={ref}
+        className="youtube-player"
+        title={t("YouTube playlist")}
+        src={`/player/youtube.html#${game.playlistId}`}
+        sandbox="allow-scripts allow-presentation"
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+      />
     </>
   );
 }

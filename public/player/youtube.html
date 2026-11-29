@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>YouTube playlist</title>
+    <style>
+      html,
+      body,
+      #player,
+      iframe {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="player"></div>
+    <script>
+      const playlistId = location.hash.slice(1);
+      const notify = (message) => parent.postMessage(message, location.origin);
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(playlistId)) {
+        notify({ type: "youtube-error" });
+      } else {
+        window.onYouTubeIframeAPIReady = () => {
+          new YT.Player("player", {
+            width: "100%",
+            height: "100%",
+            playerVars: {
+              listType: "playlist",
+              list: playlistId,
+              playsinline: 1,
+              origin: location.origin,
+            },
+            events: {
+              onStateChange: (event) => {
+                if (event.data !== 1) return;
+                const videoId = new URL(event.target.getVideoUrl()).searchParams.get("v");
+                if (videoId) notify({ type: "youtube-playing", videoId });
+              },
+              onError: () => notify({ type: "youtube-error" }),
+            },
+          });
+        };
+        const script = document.createElement("script");
+        script.src = "https://www.youtube.com/iframe_api";
+        script.onerror = () => notify({ type: "youtube-error" });
+        document.head.appendChild(script);
+      }
+    </script>
+  </body>
+</html>

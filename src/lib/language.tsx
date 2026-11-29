@@ -11,6 +11,7 @@ const translations = {
   Numbers: "Getallen",
   "Your own words": "Eigen woorden",
   "YouTube playlist": "YouTube-afspeellijst",
+  "YouTube player failed to load.": "De YouTube-speler kon niet worden geladen.",
   "Card size": "Kaartformaat",
   "Winning patterns": "Winnende patronen",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",
