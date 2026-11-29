@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Music2, Trash2 } from "lucide-react";
+import { ArrowRight, Hash, Music2, Text, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import { createGameSchema, minimumOptions, type CreateGame } from "../../shared/game";
 import { api } from "../lib/api";
@@ -255,7 +255,9 @@ export function Home() {
                     onClick={() => setType(value)}
                     key={value}
                   >
-                    {value === "youtube" && <Music2 size={16} />}
+                    {value === "numbers" && <Hash size={16} aria-hidden="true" />}
+                    {value === "free" && <Text size={16} aria-hidden="true" />}
+                    {value === "youtube" && <Music2 size={16} aria-hidden="true" />}
                     {t(label)}
                   </button>
                 ))}
