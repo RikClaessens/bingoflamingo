@@ -1,0 +1,49 @@
+# BingoFlamingo
+
+Create and share bingo games without accounts. Players mark their own cards; only the organizer sees potential wins calculated from the draws.
+
+## Run locally
+
+Use Node.js 26 and pnpm 12:
+
+```sh
+pnpm install --frozen-lockfile
+BINGO_API_URL=https://your-dev-cloudfront-domain pnpm dev
+pnpm build
+pnpm typecheck
+pnpm lint
+pnpm format:check
+pnpm test
+pnpm synth
+```
+
+The development server proxies `/api` to `BINGO_API_URL`; without it, the frontend has no local backend. The backend expects a DynamoDB table, an SES identity, and (for YouTube import) a Systems Manager parameter.
+
+## Playing
+
+Create a numbers, custom-options, or YouTube game. Cards are deterministic from the game ID and card number. The minimum option pool is 150% of the card's squares. You can list player names when creating a game and share either the group page or each numbered card link. The group page and cards are public to anyone with their links, including the player names. The organizer is responsible for not assigning a card to multiple players.
+
+The secret fragment in the organizer URL is a capability: anyone with it can control the game. It is not sent to the server except in the organizer authorization header. Bookmark it; the browser also stores a local list of created games, but clearing browser data or losing the link removes access. There is no account-based recovery. Player marks are stored only on their own device, and a shared card may be opened by anyone with its link.
+
+Each card sends a heartbeat every 10 seconds. A card is considered offline after 25 seconds without one. A game expires after 365 days without a draw or player heartbeat. DynamoDB TTL deletion is asynchronous; point-in-time backups and logs may persist beyond that interval. Feedback emails remain in the recipient's mailbox.
+
+## Music and external services
+
+YouTube import requires a public playlist with at most 150 available videos, and a YouTube Data API v3 key. Create a Google Cloud project, enable the YouTube Data API v3, and create an API key restricted to that API. Store the key as a **SecureString** in AWS Systems Manager Parameter Store at `/bingoflamingo/dev/youtube-api-key` and/or `/bingoflamingo/prod/youtube-api-key`, in `eu-west-1`. Never commit the key. Lambda uses the default AWS-managed key for decryption. YouTube quotas, regional availability, embedding restrictions, and browser playback rules apply.
+
+Spotify is intentionally not integrated: its [Developer Policy](https://developer.spotify.com/policy) prohibits creating games. Revisit only after clarification or permission from Spotify. This is separate from the application's account-free access.
+
+Feedback uses the existing verified SES identity `hello@huskey.nl`. The optional donation link is hidden until `VITE_DONATION_URL` is set at build time or `DONATION_URL` is configured as a GitHub environment variable.
+
+## Deployment
+
+The CDK deploys dev and prod separately in `eu-west-1`: private S3 behind CloudFront, HTTP API and Node.js 26 Lambda, on-demand DynamoDB with TTL, and SES permissions. The account must already be CDK-bootstrapped. Deploy manually after building:
+
+```sh
+AWS_PROFILE=huskey pnpm exec cdk deploy BingoFlamingo-dev -c stage=dev
+AWS_PROFILE=huskey pnpm exec cdk deploy BingoFlamingo-prod -c stage=prod
+```
+
+CloudFront URLs are stack outputs. For a future domain, provide both `-c domain=example.com -c hostedZoneId=ZONE_ID` and deploy both resulting stacks; the certificate is created in `us-east-1` and validated in Route 53. Bootstrap `us-east-1` first if necessary.
+
+The GitHub OIDC provider must already exist in the account. Deploy the role stack once with `AWS_PROFILE=huskey pnpm exec cdk deploy -c ciSetup=true`. Set the resulting role ARN as the `AWS_ROLE_ARN` variable in each GitHub environment (`dev` and `prod`). Configure any desired production approvals in GitHub. The workflow checks builds, types, lint, formatting, tests, and CDK synthesis. Pushes to `main` deploy dev; production deployment is manually dispatched. Roles assume the standard CDK bootstrap roles and are restricted to this repository's matching GitHub environment.
