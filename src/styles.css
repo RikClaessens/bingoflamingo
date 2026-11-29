@@ -120,15 +120,54 @@ main {
   object-fit: contain;
   margin-right: 0.4rem;
 }
-.settings {
-  display: flex;
-  gap: 0.4rem;
+.menu-trigger {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--surface);
+  color: var(--text);
 }
-.settings select {
-  width: auto;
-  padding: 0.5rem;
-  border-radius: 0.65rem;
-  font-size: 0.8rem;
+.dropdown-content {
+  z-index: 40;
+  min-width: 13rem;
+  padding: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+.dropdown-label {
+  padding: 0.5rem 0.6rem 0.3rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.6rem;
+  border-radius: 0.55rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  outline: none;
+}
+.dropdown-item[data-highlighted] {
+  background: var(--background);
+}
+.dropdown-indicator {
+  display: inline-flex;
+  width: 1rem;
+  color: var(--pink);
+}
+.dropdown-separator {
+  height: 1px;
+  margin: 0.35rem 0;
+  background: var(--line);
 }
 .container {
   width: min(100% - 2rem, 1120px);
@@ -149,15 +188,6 @@ main {
   border-radius: 2rem;
   background: linear-gradient(125deg, #ffe2e7, #fff4d8 75%);
   color: #292333;
-}
-.hero::after {
-  content: "✦  ✦  ✦";
-  position: absolute;
-  right: 2rem;
-  top: 1.2rem;
-  color: #f44778;
-  font-size: 1.6rem;
-  letter-spacing: 0.5rem;
 }
 .hero h1 {
   font-size: clamp(3rem, 8vw, 5.2rem);
@@ -572,9 +602,6 @@ footer span {
   .hero h1 {
     font-size: clamp(2.5rem, 9vw, 4rem);
   }
-  .hero::after {
-    display: none;
-  }
   .square {
     min-height: 48px;
     border-radius: 0.5rem;
@@ -583,9 +610,6 @@ footer span {
 @media (max-width: 400px) {
   .topbar {
     flex-wrap: wrap;
-  }
-  .settings {
-    margin-left: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {

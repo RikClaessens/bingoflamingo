@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Dialog } from "radix-ui";
-import { Heart, MessageCircleHeart, Send, X } from "lucide-react";
+import { Dialog, DropdownMenu } from "radix-ui";
+import { Heart, Menu, MessageCircleHeart, Send, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useLanguage } from "../lib/language";
+import { DropdownMenuContent, DropdownMenuRadioItem } from "./ui/dropdown-menu";
 
 type Theme = "system" | "light" | "dark";
 export function Shell({ children }: { children: ReactNode }) {
@@ -56,26 +57,37 @@ export function Shell({ children }: { children: ReactNode }) {
           <img src="/flamingo.png" alt="" />
           Bingo<span>Flamingo</span>
         </a>
-        <div className="settings">
-          <label>
-            <span className="sr-only">{t("Language")}</span>
-            <select
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger asChild>
+            <button type="button" className="menu-trigger" aria-label={t("Settings")}>
+              <Menu size={23} />
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenuContent>
+            <DropdownMenu.Label className="dropdown-label">{t("Language")}</DropdownMenu.Label>
+            <DropdownMenu.RadioGroup
               value={language}
-              onChange={(event) => setLanguage(event.target.value === "nl" ? "nl" : "en")}
+              onValueChange={(value) => {
+                if (value === "en" || value === "nl") setLanguage(value);
+              }}
             >
-              <option value="en">EN</option>
-              <option value="nl">NL</option>
-            </select>
-          </label>
-          <label>
-            <span className="sr-only">{t("Theme")}</span>
-            <select value={theme} onChange={(event) => changeTheme(event.target.value as Theme)}>
-              <option value="system">{t("System")}</option>
-              <option value="light">{t("Light")}</option>
-              <option value="dark">{t("Dark")}</option>
-            </select>
-          </label>
-        </div>
+              <DropdownMenuRadioItem value="en">English</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="nl">Nederlands</DropdownMenuRadioItem>
+            </DropdownMenu.RadioGroup>
+            <DropdownMenu.Separator className="dropdown-separator" />
+            <DropdownMenu.Label className="dropdown-label">{t("Theme")}</DropdownMenu.Label>
+            <DropdownMenu.RadioGroup
+              value={theme}
+              onValueChange={(value) => {
+                if (value === "system" || value === "light" || value === "dark") changeTheme(value);
+              }}
+            >
+              <DropdownMenuRadioItem value="system">{t("System")}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="light">{t("Light")}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="dark">{t("Dark")}</DropdownMenuRadioItem>
+            </DropdownMenu.RadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu.Root>
       </header>
       <main>{children}</main>
       <footer>

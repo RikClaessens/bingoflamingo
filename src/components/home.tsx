@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Music2, Sparkles } from "lucide-react";
-import { createGameSchema, minimumOptions, type CreateGame, type WinRule } from "../../shared/game";
+import { ArrowRight, Music2 } from "lucide-react";
+import { createGameSchema, minimumOptions, type CreateGame } from "../../shared/game";
 import { api } from "../lib/api";
-import { useLanguage, type Text } from "../lib/language";
+import { useLanguage } from "../lib/language";
 
 type Saved = { id: string; title: string; token: string };
 const key = "bingoflamingo.games";
@@ -40,18 +40,11 @@ function playlistId(input: string): string | undefined {
     return undefined;
   }
 }
-const rules: [WinRule, Text][] = [
-  ["row", "Row"],
-  ["column", "Column"],
-  ["diagonal", "Diagonal"],
-  ["full", "Full card"],
-];
 export function Home() {
   const { t } = useLanguage();
   const [title, setTitle] = useState("");
   const [type, setType] = useState<CreateGame["type"]>("numbers");
   const [size, setSize] = useState<4 | 5 | 6>(4);
-  const [selected, setSelected] = useState<WinRule[]>(["row", "column"]);
   const [options, setOptions] = useState("");
   const [names, setNames] = useState("");
   const [url, setUrl] = useState("");
@@ -96,7 +89,7 @@ export function Home() {
         title,
         type,
         size,
-        rules: selected,
+        rules: ["row"],
         options:
           type === "free"
             ? lines(options)
@@ -127,9 +120,6 @@ export function Home() {
     <div className="container">
       <section className="hero">
         <div>
-          <p className="eyebrow">
-            <Sparkles size={16} /> BINGOFLAMINGO
-          </p>
           <h1>{t("Let's play bingo!")}</h1>
           <p className="hero-sub">{t("A little party in every card.")}</p>
           <a className="primary" href="#create">
@@ -210,30 +200,6 @@ export function Home() {
               ))}
             </div>
           </fieldset>
-          <fieldset>
-            <legend>{t("Winning patterns")}</legend>
-            <div className="choice-row">
-              {rules.map(([value, label]) => (
-                <label
-                  className={`choice ${selected.includes(value) ? "selected" : ""}`}
-                  key={value}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(value)}
-                    onChange={(event) =>
-                      setSelected(
-                        event.target.checked
-                          ? [...selected, value]
-                          : selected.filter((item) => item !== value),
-                      )
-                    }
-                  />{" "}
-                  {t(label)}
-                </label>
-              ))}
-            </div>
-          </fieldset>
           {type === "free" && (
             <label>
               {t("Options, one per line")}{" "}
@@ -277,7 +243,7 @@ export function Home() {
               {error}
             </p>
           )}
-          <button className="primary" disabled={busy || selected.length === 0}>
+          <button className="primary" disabled={busy}>
             {busy ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
           </button>
         </form>
