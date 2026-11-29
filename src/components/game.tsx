@@ -10,12 +10,10 @@ function useGame(id: string) {
   return useQuery({ queryKey: ["game", id], queryFn: () => api.game(id), refetchInterval: 10000 });
 }
 function Loading({ error }: { error: unknown }) {
-  const { t } = useLanguage();
+  const { t, errorMessage } = useLanguage();
   return (
     <div className="container">
-      <p role={error ? "alert" : "status"}>
-        {error instanceof Error ? error.message : t("Loading…")}
-      </p>
+      <p role={error ? "alert" : "status"}>{error ? errorMessage(error) : t("Loading…")}</p>
     </div>
   );
 }
@@ -120,7 +118,7 @@ export function Card({ id, number }: { id: string; number: string }) {
   const card = Number(number);
   const valid = /^[1-9]\d*$/.test(number) && Number.isSafeInteger(card);
   const query = useGame(id);
-  const { t } = useLanguage();
+  const { t, errorMessage } = useLanguage();
   const [status, setStatus] = useState("");
   useEffect(() => {
     if (!valid) return;
@@ -132,8 +130,7 @@ export function Card({ id, number }: { id: string; number: string }) {
           if (active) setStatus("");
         })
         .catch((failure: unknown) => {
-          if (active)
-            setStatus(failure instanceof Error ? failure.message : t("Something went wrong"));
+          if (active) setStatus(errorMessage(failure));
         });
     void beat();
     const timer = window.setInterval(beat, 10000);
@@ -141,8 +138,8 @@ export function Card({ id, number }: { id: string; number: string }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [id, card, valid, t]);
-  if (!valid) return <div className="container error">Invalid card number.</div>;
+  }, [id, card, valid, errorMessage]);
+  if (!valid) return <div className="container error">{t("Invalid card number.")}</div>;
   if (!query.data) return <Loading error={query.error} />;
   return <CardContent game={query.data} number={card} status={status} key={`${id}:${card}`} />;
 }
@@ -222,7 +219,7 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
 }
 
 export function Organizer({ id }: { id: string }) {
-  const { t } = useLanguage();
+  const { t, errorMessage } = useLanguage();
   const client = useQueryClient();
   const query = useGame(id);
   const [token] = useState(() => decodeURIComponent(window.location.hash.slice(1)));
@@ -250,7 +247,7 @@ export function Organizer({ id }: { id: string }) {
     try {
       client.setQueryData(["game", id], await api.draw(game, token, option, drawn));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t("Something went wrong"));
+      setError(errorMessage(failure));
       await client.invalidateQueries({ queryKey: ["game", id] });
     } finally {
       setBusy(false);
@@ -262,7 +259,7 @@ export function Organizer({ id }: { id: string }) {
     try {
       client.setQueryData(["game", id], await api.rules(game, token, rules));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t("Something went wrong"));
+      setError(errorMessage(failure));
       await client.invalidateQueries({ queryKey: ["game", id] });
     } finally {
       setBusy(false);
@@ -404,7 +401,7 @@ export function Organizer({ id }: { id: string }) {
             </h2>
             {presence.error && (
               <p role="alert" className="error">
-                {presence.error.message}
+                {errorMessage(presence.error)}
               </p>
             )}
             {online.length === 0 ? (

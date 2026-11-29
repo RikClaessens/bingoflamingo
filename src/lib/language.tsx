@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { ZodError } from "zod";
 
 const translations = {
   "Let's play bingo!": "Laten we bingo spelen!",
@@ -70,6 +71,9 @@ const translations = {
   "Support the flamingo": "Steun de flamingo",
   Language: "Taal",
   Settings: "Instellingen",
+  Close: "Sluiten",
+  "Made for little moments of joy": "Gemaakt voor kleine momenten vol plezier",
+  "Invalid card number.": "Ongeldig kaartnummer.",
   Theme: "Thema",
   Light: "Licht",
   Dark: "Donker",
@@ -93,10 +97,29 @@ const translations = {
 } as const;
 export type Text = keyof typeof translations;
 type Language = "en" | "nl";
+const errorTranslations: Record<string, string> = {
+  "Game not found or expired.": "Spel niet gevonden of verlopen.",
+  "Organizer link required.": "De spelleiderlink is vereist.",
+  "Invalid option.": "Ongeldige optie.",
+  "The game changed. Refresh and try again.":
+    "Het spel is gewijzigd. Vernieuw de pagina en probeer het opnieuw.",
+  "Winning patterns must be unique.": "Winnende patronen mogen niet dubbel voorkomen.",
+  "Options must be unique.": "Opties mogen niet dubbel voorkomen.",
+  "A YouTube playlist is required.": "Een YouTube-afspeellijst is vereist.",
+  "YouTube API key is not configured.": "De YouTube API-sleutel is niet ingesteld.",
+  "Feedback email is not available in local mode.":
+    "Feedback per e-mail is niet beschikbaar in de lokale versie.",
+  "Playlists must contain at most 150 videos.":
+    "Een afspeellijst mag maximaal 150 video's bevatten.",
+  "Playlists must contain at most 150 available videos.":
+    "Een afspeellijst mag maximaal 150 beschikbare video's bevatten.",
+  "Failed to fetch": "Verbinding maken is mislukt.",
+};
 type LanguageContext = {
   language: Language;
   setLanguage: (language: Language) => void;
   t: (key: Text, values?: Record<string, string | number>) => string;
+  errorMessage: (error: unknown) => string;
 };
 const context = createContext<LanguageContext | null>(null);
 
@@ -133,7 +156,28 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     },
     [language],
   );
-  return <context.Provider value={{ language, setLanguage, t }}>{children}</context.Provider>;
+  const errorMessage = useCallback(
+    (error: unknown) => {
+      const message =
+        error instanceof ZodError
+          ? error.issues[0]?.message
+          : error instanceof Error
+            ? error.message
+            : undefined;
+      if (!message)
+        return language === "nl" ? translations["Something went wrong"] : "Something went wrong";
+      if (language === "en") return message;
+      const count = /^At least (\d+) different options are required\.$/.exec(message)?.[1];
+      if (count) return `Minstens ${count} unieke opties`;
+      return errorTranslations[message] ?? message;
+    },
+    [language],
+  );
+  return (
+    <context.Provider value={{ language, setLanguage, t, errorMessage }}>
+      {children}
+    </context.Provider>
+  );
 }
 
 export function useLanguage() {

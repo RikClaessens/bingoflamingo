@@ -7,7 +7,7 @@ import { DropdownMenuContent, DropdownMenuRadioItem } from "./ui/dropdown-menu";
 
 type Theme = "system" | "light" | "dark";
 export function Shell({ children }: { children: ReactNode }) {
-  const { t, language, setLanguage } = useLanguage();
+  const { t, language, setLanguage, errorMessage } = useLanguage();
   const [theme, setTheme] = useState<Theme>("system");
   const [message, setMessage] = useState("");
   const [name, setName] = useState("");
@@ -44,7 +44,7 @@ export function Shell({ children }: { children: ReactNode }) {
       setMessage("");
       setStatus(t("Thanks! Your note is on its way."));
     } catch (error) {
-      setStatus(error instanceof Error ? error.message : t("Something went wrong"));
+      setStatus(errorMessage(error));
     } finally {
       setBusy(false);
     }
@@ -92,7 +92,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <main>{children}</main>
       <footer>
         <span>
-          Made for little moments of joy <Heart size={14} aria-hidden="true" />
+          {t("Made for little moments of joy")} <Heart size={14} aria-hidden="true" />
         </span>
         {donationUrl && (
           <a href={donationUrl} target="_blank" rel="noopener noreferrer">
@@ -115,7 +115,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Dialog.Title>{t("Send the flamingo a note")}</Dialog.Title>
                 <Dialog.Description>💌</Dialog.Description>
               </div>
-              <Dialog.Close className="icon-button" aria-label="Close">
+              <Dialog.Close className="icon-button" aria-label={t("Close")}>
                 <X size={20} />
               </Dialog.Close>
             </div>

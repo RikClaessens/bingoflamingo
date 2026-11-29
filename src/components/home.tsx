@@ -41,7 +41,7 @@ function playlistId(input: string): string | undefined {
   }
 }
 export function Home() {
-  const { t } = useLanguage();
+  const { t, errorMessage } = useLanguage();
   const [title, setTitle] = useState("");
   const [type, setType] = useState<CreateGame["type"]>("numbers");
   const [size, setSize] = useState<4 | 5 | 6>(4);
@@ -75,7 +75,7 @@ export function Home() {
     try {
       setEntries((await api.youtube(id)).entries);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t("Something went wrong"));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -111,7 +111,7 @@ export function Home() {
       }
       window.location.assign(link);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t("Something went wrong"));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
