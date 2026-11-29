@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 3000",
+    "dev": "node --env-file-if-exists=.env backend/local-server.ts",
+    "dev:remote": "vite --port 3000",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",

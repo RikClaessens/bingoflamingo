@@ -1,4 +1,4 @@
-import type { CreateGame, Game } from "../../shared/game";
+import type { CreateGame, Game, WinRule } from "../../shared/game";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -35,6 +35,12 @@ export const api = {
       method: "PATCH",
       headers: { "x-organizer-token": token },
       body: body({ version: game.version, option, drawn }),
+    }),
+  rules: (game: Game, token: string, rules: WinRule[]) =>
+    request<Game>(`/games/${game.id}/rules`, {
+      method: "PATCH",
+      headers: { "x-organizer-token": token },
+      body: body({ version: game.version, rules }),
     }),
   youtube: (playlistId: string) =>
     request<{ entries: { title: string; videoId: string }[] }>("/youtube", {

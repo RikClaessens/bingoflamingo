@@ -135,4 +135,25 @@ describe("game API", () => {
     expect(put.input.Item?.expiresAt - put.input.Item?.seenAt).toBe(60);
     expect(mocks.send.mock.calls.some(([command]) => command instanceof UpdateCommand)).toBe(true);
   });
+  it("updates winning patterns without changing past draws", async () => {
+    const result = await handler(
+      event("PATCH", `/games/${id}/rules`, { version: 3, rules: ["column", "full"] }, token),
+    );
+    expect(result.statusCode).toBe(200);
+    const updated = JSON.parse(result.body ?? "{}");
+    expect(updated.rules).toEqual(["column", "full"]);
+    expect(updated.draws).toEqual([1]);
+    const update = mocks.send.mock.calls.find(
+      ([command]) => command instanceof UpdateCommand,
+    )?.[0] as UpdateCommand;
+    expect(update.input.ExpressionAttributeValues?.[":version"]).toBe(3);
+    expect(
+      (await handler(event("PATCH", `/games/${id}/rules`, { version: 3, rules: [] }, token)))
+        .statusCode,
+    ).toBe(400);
+    expect(
+      (await handler(event("PATCH", `/games/${id}/rules`, { version: 3, rules: ["row"] })))
+        .statusCode,
+    ).toBe(403);
+  });
 });

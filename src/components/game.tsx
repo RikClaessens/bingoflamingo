@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Copy, Shuffle, Users } from "lucide-react";
-import { cardOptions, winningRules, type Game } from "../../shared/game";
+import { cardOptions, winningRules, type Game, type WinRule } from "../../shared/game";
 import { api } from "../lib/api";
-import { useLanguage } from "../lib/language";
+import { useLanguage, type Text } from "../lib/language";
 import { saveGame } from "./home";
 
 function useGame(id: string) {
@@ -256,6 +256,18 @@ export function Organizer({ id }: { id: string }) {
       setBusy(false);
     }
   }
+  async function changeRules(rules: WinRule[]) {
+    setBusy(true);
+    setError("");
+    try {
+      client.setQueryData(["game", id], await api.rules(game, token, rules));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t("Something went wrong"));
+      await client.invalidateQueries({ queryKey: ["game", id] });
+    } finally {
+      setBusy(false);
+    }
+  }
   function randomDraw() {
     const left = game.options
       .map((_, index) => index)
@@ -288,6 +300,39 @@ export function Organizer({ id }: { id: string }) {
             )}
             <CopyLink path={`/${id}/players`} label={t("Share player page")} />
             <p>{t("Share this page so players can pick their name.")}</p>
+          </div>
+          <div className="panel stack">
+            <h2>{t("Winning patterns")}</h2>
+            <p>{t("You can change winning patterns at any time.")}</p>
+            <div className="choice-row">
+              {(
+                [
+                  ["row", "Row"],
+                  ["column", "Column"],
+                  ["diagonal", "Diagonal"],
+                  ["full", "Full card"],
+                ] as [WinRule, Text][]
+              ).map(([rule, label]) => {
+                const checked = game.rules.includes(rule);
+                return (
+                  <label className={`choice ${checked ? "selected" : ""}`} key={rule}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={busy || !token || (checked && game.rules.length === 1)}
+                      onChange={(event) =>
+                        void changeRules(
+                          event.target.checked
+                            ? [...game.rules, rule]
+                            : game.rules.filter((item) => item !== rule),
+                        )
+                      }
+                    />
+                    {t(label)}
+                  </label>
+                );
+              })}
+            </div>
           </div>
           <div className="panel draw-panel stack">
             <p className="eyebrow">{t("Latest draw")}</p>

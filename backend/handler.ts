@@ -11,13 +11,33 @@ import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
 import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { z } from "zod";
-import { createGameSchema, numberOptions, type Game } from "../shared/game.ts";
+import { createGameSchema, numberOptions, winRuleSchema, type Game } from "../shared/game.ts";
+import { LocalStore } from "./local-store.ts";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const ses = new SESv2Client({});
 const ssm = new SSMClient({});
-const table = process.env.TABLE_NAME;
+const local = process.env.BINGO_LOCAL === "1";
+const localStore = local
+  ? LocalStore.open(process.env.BINGO_LOCAL_DATA ?? ".local-data/games.json")
+  : undefined;
+const table = process.env.TABLE_NAME ?? (local ? "local" : undefined);
 if (!table) throw new Error("TABLE_NAME is required.");
+async function send(command: GetCommand): Promise<import("@aws-sdk/lib-dynamodb").GetCommandOutput>;
+async function send(command: PutCommand): Promise<import("@aws-sdk/lib-dynamodb").PutCommandOutput>;
+async function send(
+  command: QueryCommand,
+): Promise<import("@aws-sdk/lib-dynamodb").QueryCommandOutput>;
+async function send(
+  command: UpdateCommand,
+): Promise<import("@aws-sdk/lib-dynamodb").UpdateCommandOutput>;
+async function send(command: GetCommand | PutCommand | QueryCommand | UpdateCommand) {
+  const store = await localStore;
+  if (command instanceof GetCommand) return store ? store.get(command) : db.send(command);
+  if (command instanceof PutCommand) return store ? store.put(command) : db.send(command);
+  if (command instanceof QueryCommand) return store ? store.query(command) : db.send(command);
+  return store ? store.update(command) : db.send(command);
+}
 const gameId = z.string().uuid();
 const cardNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -30,7 +50,7 @@ const json = (statusCode: number, body: unknown): APIGatewayProxyStructuredResul
 
 type StoredGame = { pk: string; sk: string; tokenHash: string; expiresAt: number; game: Game };
 async function getGame(id: string): Promise<StoredGame | undefined> {
-  const result = await db.send(
+  const result = await send(
     new GetCommand({
       TableName: table,
       Key: { pk: `GAME#${id}`, sk: "META" },
@@ -49,9 +69,8 @@ function authorized(item: StoredGame, event: APIGatewayProxyEventV2): boolean {
 
 async function youtubePlaylist(id: string) {
   const parameter = process.env.YOUTUBE_KEY_PARAMETER;
-  if (!parameter) throw new Error("YouTube import is not configured.");
-  const result = await ssm.send(new GetParameterCommand({ Name: parameter, WithDecryption: true }));
-  const key = result.Parameter?.Value;
+  const result = !local && parameter ? await getYoutubeKey(parameter) : undefined;
+  const key = local ? process.env.YOUTUBE_API_KEY : result;
   if (!key) throw new Error("YouTube API key is not configured.");
   const entries: { title: string; videoId: string }[] = [];
   let pageToken: string | undefined;
@@ -93,6 +112,10 @@ async function youtubePlaylist(id: string) {
   } while (pageToken);
   return entries;
 }
+async function getYoutubeKey(name: string) {
+  const result = await ssm.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
+  return result.Parameter?.Value;
+}
 
 export async function handler(
   event: APIGatewayProxyEventV2,
@@ -113,7 +136,7 @@ export async function handler(
         version: 0,
         createdAt: new Date().toISOString(),
       };
-      await db.send(
+      await send(
         new PutCommand({
           TableName: table,
           Item: {
@@ -148,6 +171,7 @@ export async function handler(
           website: z.string().max(0).optional(),
         })
         .parse(body);
+      if (local) throw new Error("Feedback email is not available in local mode.");
       const address = process.env.FEEDBACK_EMAIL;
       if (!address) throw new Error("Feedback is not configured.");
       await ses.send(
@@ -171,7 +195,7 @@ export async function handler(
       );
       return json(200, { ok: true });
     }
-    const match = path.match(/^\/games\/([0-9a-f-]+)(?:\/(heartbeat|presence|draws))?$/);
+    const match = path.match(/^\/games\/([0-9a-f-]+)(?:\/(heartbeat|presence|draws|rules))?$/);
     if (!match || !gameId.safeParse(match[1]).success) return json(404, { error: "Not found." });
     const item = await getGame(match[1]);
     if (!item) return json(404, { error: "Game not found or expired." });
@@ -181,13 +205,13 @@ export async function handler(
       const { card } = z.object({ card: cardNumber }).parse(body);
       const now = Math.floor(Date.now() / 1000);
       await Promise.all([
-        db.send(
+        send(
           new PutCommand({
             TableName: table,
             Item: { pk: item.pk, sk: `CARD#${card}`, card, seenAt: now, expiresAt: now + 60 },
           }),
         ),
-        db.send(
+        send(
           new UpdateCommand({
             TableName: table,
             Key: { pk: item.pk, sk: "META" },
@@ -204,7 +228,7 @@ export async function handler(
       const cards: number[] = [];
       let nextKey: Record<string, unknown> | undefined;
       do {
-        const result = await db.send(
+        const result = await send(
           new QueryCommand({
             TableName: table,
             KeyConditionExpression: "pk = :pk AND begins_with(sk, :prefix)",
@@ -222,20 +246,24 @@ export async function handler(
       } while (nextKey);
       return json(200, { cards });
     }
-    if (method === "PATCH" && match[2] === "draws") {
-      const input = z
-        .object({
-          version: z.number().int().min(0),
-          option: z.number().int().min(0),
-          drawn: z.boolean(),
-        })
-        .parse(body);
-      if (input.option >= game.options.length) return json(400, { error: "Invalid option." });
-      const draws = input.drawn
-        ? [...game.draws.filter((entry) => entry !== input.option), input.option]
-        : game.draws.filter((entry) => entry !== input.option);
-      const next = { ...game, draws, version: game.version + 1 };
-      await db.send(
+    if (method === "PATCH" && (match[2] === "draws" || match[2] === "rules")) {
+      const { version } = z.object({ version: z.number().int().min(0) }).parse(body);
+      let next: Game;
+      if (match[2] === "draws") {
+        const input = z.object({ option: z.number().int().min(0), drawn: z.boolean() }).parse(body);
+        if (input.option >= game.options.length) return json(400, { error: "Invalid option." });
+        const draws = input.drawn
+          ? [...game.draws.filter((entry) => entry !== input.option), input.option]
+          : game.draws.filter((entry) => entry !== input.option);
+        next = { ...game, draws, version: game.version + 1 };
+      } else {
+        const input = z.object({ rules: z.array(winRuleSchema).min(1).max(4) }).parse(body);
+        if (new Set(input.rules).size !== input.rules.length) {
+          return json(400, { error: "Winning patterns must be unique." });
+        }
+        next = { ...game, rules: input.rules, version: game.version + 1 };
+      }
+      await send(
         new UpdateCommand({
           TableName: table,
           Key: { pk: item.pk, sk: "META" },
@@ -244,7 +272,7 @@ export async function handler(
           ExpressionAttributeValues: {
             ":game": next,
             ":expires": expires(),
-            ":version": input.version,
+            ":version": version,
           },
         }),
       );

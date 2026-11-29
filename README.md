@@ -8,7 +8,7 @@ Use Node.js 26 and pnpm 12:
 
 ```sh
 pnpm install --frozen-lockfile
-BINGO_API_URL=https://your-dev-cloudfront-domain pnpm dev
+pnpm dev
 pnpm build
 pnpm typecheck
 pnpm lint
@@ -17,11 +17,11 @@ pnpm test
 pnpm synth
 ```
 
-The development server proxies `/api` to `BINGO_API_URL`; without it, the frontend has no local backend. The backend expects a DynamoDB table, an SES identity, and (for YouTube import) a Systems Manager parameter.
+`pnpm dev` starts both the frontend and a local API without AWS credentials. Local game data is stored in `.local-data/games.json` and survives restarts; it is separate from AWS. Feedback email is unavailable locally. For YouTube import, set `YOUTUBE_API_KEY` in an uncommitted `.env` file. Alternatively, `BINGO_API_URL=https://your-dev-cloudfront-domain pnpm dev:remote` proxies to a deployed backend.
 
 ## Playing
 
-Create a numbers, custom-options, or YouTube game. Cards are deterministic from the game ID and card number. The minimum option pool is 150% of the card's squares. You can list player names when creating a game and share either the group page or each numbered card link. The group page and cards are public to anyone with their links, including the player names. The organizer is responsible for not assigning a card to multiple players.
+Create a numbers, custom-options, or YouTube game. Cards are deterministic from the game ID and card number. The minimum option pool is 150% of the card's squares. The organizer can change winning patterns at any time without clearing draws. You can list player names when creating a game and share either the group page or each numbered card link. The group page and cards are public to anyone with their links, including the player names. The organizer is responsible for not assigning a card to multiple players.
 
 The secret fragment in the organizer URL is a capability: anyone with it can control the game. It is not sent to the server except in the organizer authorization header. Bookmark it; the browser also stores a local list of created games, but clearing browser data or losing the link removes access. There is no account-based recovery. Player marks are stored only on their own device, and a shared card may be opened by anyone with its link.
 
