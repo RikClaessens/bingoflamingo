@@ -12,6 +12,7 @@
   --muted: #716575;
   --pink: #f44778;
   --pink-soft: #ff7899;
+  --mint: #48c6b0;
   --line: #f2dbe1;
   --shadow: 0 12px 32px rgb(87 34 64 / 9%);
   --hero-background: linear-gradient(125deg, #ffe2e7, #fff4d8 75%);
@@ -144,7 +145,7 @@ main {
 }
 .menu-trigger[data-state="open"] {
   background: var(--background);
-  border-color: var(--pink);
+  border-color: var(--mint);
 }
 .menu-trigger[data-state="open"] svg {
   transform: rotate(90deg);
@@ -295,6 +296,7 @@ small {
   right: -0.35rem;
 }
 .badge::after {
+  color: var(--mint);
   bottom: -0.3rem;
   left: -0.45rem;
   animation-delay: 2.5s;
@@ -540,7 +542,7 @@ legend {
     transform 0.2s ease;
 }
 .player-choices a:hover {
-  border-color: var(--pink);
+  border-color: var(--mint);
   transform: translateX(3px);
 }
 .player-avatar {
@@ -567,11 +569,22 @@ legend {
   text-align: right;
 }
 .online-dot {
+  position: relative;
   width: 0.65rem;
   height: 0.65rem;
   flex: none;
   border-radius: 50%;
-  background: #48c6b0;
+  background: var(--mint);
+}
+.online-dot::after {
+  position: absolute;
+  inset: -3px;
+  border: 1px solid var(--mint);
+  border-radius: inherit;
+  opacity: 0;
+  content: "";
+  pointer-events: none;
+  animation: presence-pulse 4s ease-out infinite;
 }
 .online-list li > span:nth-child(2) {
   flex: 1;
@@ -642,6 +655,7 @@ legend {
   position: absolute;
   inset: -2px;
   border-radius: inherit;
+  border: 2px solid var(--mint);
   background: #fff;
   opacity: 0;
   pointer-events: none;
@@ -654,19 +668,23 @@ legend {
   right: 0.15rem;
 }
 .square-celebration {
+  --celebration-color: #ffc857;
   position: absolute;
   inset: -2px;
-  border: 2px solid #ffc857;
+  border: 2px solid var(--celebration-color);
   border-radius: inherit;
   opacity: 0;
   pointer-events: none;
   animation: celebrate-square 1.1s ease-out;
 }
+.square:nth-child(even) .square-celebration {
+  --celebration-color: var(--mint);
+}
 .square-celebration::after {
   position: absolute;
   top: -0.55rem;
   right: -0.25rem;
-  color: #ffc857;
+  color: var(--celebration-color);
   content: "✦";
   font-size: 0.85rem;
   line-height: 1;
@@ -829,7 +847,7 @@ footer span {
   25% {
     opacity: 1;
     transform: scale(1.03);
-    box-shadow: 0 0 12px rgb(255 200 87 / 60%);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--celebration-color) 60%, transparent);
   }
   100% {
     opacity: 0;
@@ -878,6 +896,17 @@ footer span {
   0% {
     opacity: 0.4;
     transform: scale(0.92);
+  }
+  @keyframes presence-pulse {
+    0% {
+      opacity: 0.6;
+      transform: scale(0.75);
+    }
+    35%,
+    100% {
+      opacity: 0;
+      transform: scale(1.6);
+    }
   }
   100% {
     opacity: 0;
