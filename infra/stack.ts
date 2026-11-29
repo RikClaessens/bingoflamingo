@@ -110,6 +110,39 @@ export class BingoStack extends Stack {
         `function handler(event) { var r = event.request; if (r.uri.indexOf('/api/') !== 0 && r.uri.lastIndexOf('.') < r.uri.lastIndexOf('/')) r.uri = '/_shell.html'; return r; }`,
       ),
     });
+    const playerBucket = new s3.Bucket(this, "Player", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const playerHeaders = new cloudfront.ResponseHeadersPolicy(this, "PlayerHeaders", {
+      securityHeadersBehavior: {
+        contentTypeOptions: { override: true },
+        referrerPolicy: {
+          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
+          override: true,
+        },
+        contentSecurityPolicy: {
+          contentSecurityPolicy:
+            "default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; style-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors https:; base-uri 'none'",
+          override: true,
+        },
+      },
+    });
+    const playerDistribution = new cloudfront.Distribution(this, "PlayerDistribution", {
+      defaultBehavior: {
+        origin: origins.S3BucketOrigin.withOriginAccessControl(playerBucket),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+        responseHeadersPolicy: playerHeaders,
+      },
+      priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
+    });
+    backend.addEnvironment(
+      "YOUTUBE_PLAYER_ORIGIN",
+      `https://${playerDistribution.distributionDomainName}`,
+    );
     const headers = new cloudfront.ResponseHeadersPolicy(this, "SecurityHeaders", {
       securityHeadersBehavior: {
         contentTypeOptions: { override: true },
@@ -124,23 +157,7 @@ export class BingoStack extends Stack {
           override: true,
         },
         contentSecurityPolicy: {
-          contentSecurityPolicy:
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
-          override: true,
-        },
-      },
-    });
-    const playerHeaders = new cloudfront.ResponseHeadersPolicy(this, "PlayerHeaders", {
-      securityHeadersBehavior: {
-        contentTypeOptions: { override: true },
-        frameOptions: { frameOption: cloudfront.HeadersFrameOption.SAMEORIGIN, override: true },
-        referrerPolicy: {
-          referrerPolicy: cloudfront.HeadersReferrerPolicy.NO_REFERRER,
-          override: true,
-        },
-        contentSecurityPolicy: {
-          contentSecurityPolicy:
-            "default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; style-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors 'self'; base-uri 'none'",
+          contentSecurityPolicy: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'self' https://${playerDistribution.distributionDomainName}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
           override: true,
         },
       },
@@ -158,12 +175,6 @@ export class BingoStack extends Stack {
         ],
       },
       additionalBehaviors: {
-        "/player/*": {
-          origin: origins.S3BucketOrigin.withOriginAccessControl(bucket),
-          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-          responseHeadersPolicy: playerHeaders,
-        },
         "/api/*": {
           origin: new origins.HttpOrigin(`${http.apiId}.execute-api.${this.region}.amazonaws.com`),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.HTTPS_ONLY,
@@ -195,6 +206,13 @@ export class BingoStack extends Stack {
       sources: [deployment.Source.asset(resolve("dist/client"))],
       destinationBucket: bucket,
       distribution,
+      distributionPaths: ["/*"],
+    });
+    new deployment.BucketDeployment(this, "DeployPlayer", {
+      sources: [deployment.Source.asset(resolve("public/player"))],
+      destinationBucket: playerBucket,
+      destinationKeyPrefix: "player",
+      distribution: playerDistribution,
       distributionPaths: ["/*"],
     });
     new CfnOutput(this, "Url", { value: `https://${distribution.distributionDomainName}` });

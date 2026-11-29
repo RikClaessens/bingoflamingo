@@ -305,6 +305,7 @@ export function Organizer({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetError, setResetError] = useState("");
+  const [drawFilter, setDrawFilter] = useState("");
   const presence = useQuery({
     queryKey: ["presence", id, token],
     queryFn: () => api.presence(id, token),
@@ -370,6 +371,7 @@ export function Organizer({ id }: { id: string }) {
     void draw(left[random[0] % left.length], true);
   }
   const online = presence.data?.cards ?? [];
+  const nextSong = game.options.findIndex((_, index) => !game.draws.includes(index));
   return (
     <div className="container">
       <Header game={game} />
@@ -467,6 +469,19 @@ export function Organizer({ id }: { id: string }) {
                       if (!game.draws.includes(index) && !busy) void draw(index, true);
                     }}
                   />
+                  <button
+                    className="secondary"
+                    type="button"
+                    disabled={busy || !token || nextSong < 0}
+                    onClick={() => void draw(nextSong, true)}
+                  >
+                    <Check size={18} aria-hidden="true" /> {t("Mark next song")}
+                  </button>
+                  {nextSong >= 0 && (
+                    <small>
+                      {t("Next song")}: {game.options[nextSong]}
+                    </small>
+                  )}
                 </>
               )}
             </div>
@@ -484,19 +499,34 @@ export function Organizer({ id }: { id: string }) {
               <details className="draw-corrections">
                 <summary>{t("Draw corrections")}</summary>
                 <h3>{t("Mark or unmark a draw")}</h3>
+                <input
+                  type="search"
+                  aria-label={t("Search options")}
+                  placeholder={t("Search options")}
+                  value={drawFilter}
+                  onChange={(event) => setDrawFilter(event.target.value)}
+                />
                 <div className="draw-options">
-                  {game.options.map((option, index) => (
-                    <button
-                      type="button"
-                      className={`draw-option ${game.draws.includes(index) ? "selected" : ""}`}
-                      aria-pressed={game.draws.includes(index)}
-                      key={index}
-                      disabled={busy || !token}
-                      onClick={() => void draw(index, !game.draws.includes(index))}
-                    >
-                      {option}
-                    </button>
-                  ))}
+                  {game.options.map((option, index) =>
+                    option.toLocaleLowerCase().includes(drawFilter.trim().toLocaleLowerCase()) ? (
+                      <button
+                        type="button"
+                        className={`draw-option ${game.draws.includes(index) ? "selected" : ""}`}
+                        aria-pressed={game.draws.includes(index)}
+                        key={index}
+                        disabled={busy || !token}
+                        onClick={() => {
+                          setDrawFilter("");
+                          void draw(index, !game.draws.includes(index));
+                        }}
+                      >
+                        {option}
+                      </button>
+                    ) : null,
+                  )}
+                  {!game.options.some((option) =>
+                    option.toLocaleLowerCase().includes(drawFilter.trim().toLocaleLowerCase()),
+                  ) && <p>{t("No matching options.")}</p>}
                 </div>
               </details>
               <Dialog.Root
@@ -710,6 +740,22 @@ function LatestDraw({ game }: { game: Game }) {
 
 function YoutubePlayer({ game, onPlay }: { game: Game; onPlay: (index: number) => void }) {
   const { t } = useLanguage();
+  const playerLocation = useQuery({
+    queryKey: ["youtube-player-location"],
+    queryFn: async () => {
+      const configuration = await api.youtubePlayer();
+      const url = new URL(
+        "origin" in configuration ? configuration.origin : window.location.origin,
+      );
+      if ("port" in configuration) url.port = String(configuration.port);
+      if (!["http:", "https:"].includes(url.protocol) || url.origin === window.location.origin) {
+        throw new Error("YouTube player must use a separate origin.");
+      }
+      return url.origin;
+    },
+    staleTime: Infinity,
+  });
+  const origin = playerLocation.data;
   const ref = useRef<HTMLIFrameElement>(null);
   const callback = useRef(onPlay);
   callback.current = onPlay;
@@ -718,23 +764,40 @@ function YoutubePlayer({ game, onPlay }: { game: Game; onPlay: (index: number) =
   const [error, setError] = useState("");
   useEffect(() => {
     function receive(event: MessageEvent<unknown>) {
-      if (event.source !== ref.current?.contentWindow || event.origin !== "null") return;
+      if (!origin || event.source !== ref.current?.contentWindow || event.origin !== origin) return;
       if (typeof event.data !== "object" || event.data === null || !("type" in event.data)) return;
-      if (event.data.type === "youtube-error") setError(t("YouTube player failed to load."));
+      if (event.data.type === "youtube-error") {
+        const code = "code" in event.data ? event.data.code : undefined;
+        setError(
+          t(
+            code === 100 || code === 101 || code === 150
+              ? "This video is unavailable or does not allow embedding. Open the playlist on YouTube and mark songs manually, or choose videos that allow embedding."
+              : "YouTube player failed to load.",
+          ),
+        );
+      }
       if (
         event.data.type === "youtube-playing" &&
         "videoId" in event.data &&
         typeof event.data.videoId === "string"
       ) {
         const index = videoIds.current?.indexOf(event.data.videoId) ?? -1;
-        if (index >= 0) callback.current(index);
+        if (index >= 0) {
+          setError("");
+          callback.current(index);
+        }
       }
     }
     window.addEventListener("message", receive);
     return () => {
       window.removeEventListener("message", receive);
     };
-  }, [t]);
+  }, [t, origin]);
+  if (!origin) return <Loading error={playerLocation.error} />;
+  const parameters = new URLSearchParams({
+    playlist: game.playlistId ?? "",
+    parent: window.location.origin,
+  });
   return (
     <>
       {error && (
@@ -746,10 +809,19 @@ function YoutubePlayer({ game, onPlay }: { game: Game; onPlay: (index: number) =
         ref={ref}
         className="youtube-player"
         title={t("YouTube playlist")}
-        src={`/player/youtube.html#${game.playlistId}`}
-        sandbox="allow-scripts allow-presentation"
+        src={`${origin}/player/youtube.html#${parameters}`}
+        sandbox="allow-scripts allow-same-origin allow-presentation"
+        referrerPolicy="strict-origin-when-cross-origin"
         allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
       />
+      <a
+        className="back"
+        href={`https://www.youtube.com/playlist?list=${encodeURIComponent(game.playlistId ?? "")}`}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {t("Open playlist on YouTube")}
+      </a>
     </>
   );
 }

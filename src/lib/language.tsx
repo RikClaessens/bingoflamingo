@@ -35,6 +35,13 @@ const translations = {
     "Markeringen op basis van trekkingen, niet van spelers.",
   "View card": "Bekijk kaart",
   "Draw corrections": "Trekkingen aanpassen",
+  "Search options": "Zoek opties",
+  "No matching options.": "Geen passende opties.",
+  "Mark next song": "Volgende nummer afstrepen",
+  "Next song": "Volgend nummer",
+  "Open playlist on YouTube": "Open afspeellijst op YouTube",
+  "This video is unavailable or does not allow embedding. Open the playlist on YouTube and mark songs manually, or choose videos that allow embedding.":
+    "Deze video is niet beschikbaar of mag niet worden ingesloten. Open de afspeellijst op YouTube en streep nummers handmatig af, of kies video's die mogen worden ingesloten.",
   Drawn: "Getrokken",
   "Card links": "Kaartlinks",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",
@@ -130,6 +137,9 @@ const translations = {
 export type Text = keyof typeof translations;
 type Language = "en" | "nl";
 const errorTranslations: Record<string, string> = {
+  "YouTube player is not configured.": "De YouTube-speler is niet ingesteld.",
+  "YouTube player must use a separate origin.":
+    "De YouTube-speler moet een apart webadres gebruiken.",
   "Invalid winning patterns for this card size.":
     "Ongeldige winnende patronen voor dit kaartformaat.",
   "Game not found or expired.": "Spel niet gevonden of verlopen.",

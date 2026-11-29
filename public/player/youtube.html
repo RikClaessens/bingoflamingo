@@ -19,9 +19,19 @@
   <body>
     <div id="player"></div>
     <script>
-      const playlistId = location.hash.slice(1);
-      const notify = (message) => parent.postMessage(message, location.origin);
-      if (!/^[A-Za-z0-9_-]{1,100}$/.test(playlistId)) {
+      const parameters = new URLSearchParams(location.hash.slice(1));
+      const playlistId = parameters.get("playlist") ?? "";
+      const parentOrigin = parameters.get("parent") ?? "";
+      const validParent = /^https?:\/\/[^/]+$/.test(parentOrigin);
+      const notify = (message) => {
+        if (validParent) parent.postMessage(message, parentOrigin);
+      };
+      if (
+        parent === window ||
+        !validParent ||
+        parentOrigin === location.origin ||
+        !/^[A-Za-z0-9_-]{1,100}$/.test(playlistId)
+      ) {
         notify({ type: "youtube-error" });
       } else {
         window.onYouTubeIframeAPIReady = () => {
@@ -40,7 +50,7 @@
                 const videoId = new URL(event.target.getVideoUrl()).searchParams.get("v");
                 if (videoId) notify({ type: "youtube-playing", videoId });
               },
-              onError: () => notify({ type: "youtube-error" }),
+              onError: (event) => notify({ type: "youtube-error", code: event.data }),
             },
           });
         };

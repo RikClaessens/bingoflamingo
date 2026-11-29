@@ -19,6 +19,8 @@ pnpm synth
 
 `pnpm dev` starts both the frontend and a local API without AWS credentials. Local game data is stored in `.local-data/games.json` and survives restarts; it is separate from AWS. Feedback email is unavailable locally. For YouTube import, set `YOUTUBE_API_KEY` in an uncommitted `.env` file. Alternatively, `BINGO_API_URL=https://your-dev-cloudfront-domain pnpm dev:remote` proxies to a deployed backend.
 
+The isolated YouTube player runs on port 8788. For testing from another device on your Wi-Fi, start the API with `BINGO_PLAYER_HOST=0.0.0.0 pnpm dev`, then start a LAN frontend with `BINGO_VITE_CACHE=node_modules/.vite-lan pnpm exec vite --host 0.0.0.0 --port 3001 --strictPort`. Open your Mac's IP at port 3001; allow ports 3001 and 8788 through any local firewall.
+
 ## Playing
 
 Create a numbers, custom-options, or YouTube game. Cards are deterministic from the game ID and card number. The minimum option pool is 150% of the card's squares. The organizer can change winning patterns at any time without clearing draws. You can list player names when creating a game and share either the group page or each numbered card link. The group page and cards are public to anyone with their links, including the player names. The organizer is responsible for not assigning a card to multiple players.
@@ -38,6 +40,10 @@ Each card sends a heartbeat every 10 seconds. A card is considered offline after
 ## Music and external services
 
 YouTube import requires a public playlist with at most 150 available videos, and a YouTube Data API v3 key. Create a Google Cloud project, enable the YouTube Data API v3, and create an API key restricted to that API. Store the key as a **SecureString** in AWS Systems Manager Parameter Store at `/bingoflamingo/dev/youtube-api-key` and/or `/bingoflamingo/prod/youtube-api-key`, in `eu-west-1`. Never commit the key. Lambda uses the default AWS-managed key for decryption. YouTube quotas, regional availability, embedding restrictions, and browser playback rules apply.
+
+YouTube runs in a sandboxed wrapper on a separate origin (a dedicated private S3 bucket behind CloudFront in AWS). This permits YouTube's cookie access without letting its scripts access the organizer's link or browser storage. The wrapper sends playback messages only to the configured parent origin; the app checks both the sender window and the player origin. Manual draw corrections can be filtered by text; selecting an option clears the filter.
+
+If a video cannot be embedded, the organizer displays an explanation and a link to play the playlist on YouTube. **Mark next song** draws the first undrawn entry in the imported playlist order; manual corrections remain available for shuffled or skipped songs.
 
 Spotify is intentionally not integrated: its [Developer Policy](https://developer.spotify.com/policy) prohibits creating games. Revisit only after clarification or permission from Spotify. This is separate from the application's account-free access.
 

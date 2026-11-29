@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import type { ViteDevServer } from "vite";
 
@@ -7,6 +8,21 @@ process.env.BINGO_LOCAL = "1";
 process.env.BINGO_API_URL = "http://127.0.0.1:8787";
 const { handler } = await import("./handler.ts");
 const { createServer: createViteServer } = await import("vite");
+const playerHtml = await readFile(new URL("../public/player/youtube.html", import.meta.url));
+const player = createServer((request, response) => {
+  if (request.method !== "GET" || request.url?.split("?")[0] !== "/player/youtube.html") {
+    response.writeHead(404, { "content-type": "text/plain" });
+    response.end("Not found.");
+    return;
+  }
+  response.writeHead(200, {
+    "content-type": "text/html; charset=utf-8",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "content-security-policy":
+      "default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; style-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; base-uri 'none'",
+  });
+  response.end(playerHtml);
+});
 
 const api = createServer(async (request, response) => {
   try {
@@ -75,6 +91,8 @@ api.listen(8787, "127.0.0.1");
 await once(api, "listening");
 let vite: ViteDevServer;
 try {
+  player.listen(8788, process.env.BINGO_PLAYER_HOST ?? "127.0.0.1");
+  await once(player, "listening");
   vite = await createViteServer({
     configFile: "vite.config.ts",
     server: { host: "127.0.0.1", port: 3000, strictPort: true },
@@ -82,11 +100,13 @@ try {
   await vite.listen();
   vite.printUrls();
 } catch (error) {
+  player.close();
   api.close();
   throw error;
 }
 async function shutdown() {
   await vite.close();
+  player.close();
   api.close();
 }
 process.once("SIGINT", () => void shutdown());

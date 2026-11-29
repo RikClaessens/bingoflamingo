@@ -21,6 +21,7 @@ export const winRuleSchema = z.enum([
   "lines-5",
 ]);
 export type WinRule = z.infer<typeof winRuleSchema>;
+export type YoutubePlayerLocation = { origin: string } | { port: number };
 export const rulesSchema = z.array(winRuleSchema).min(1).max(17);
 
 export function rulesForSize(size: number): WinRule[] {

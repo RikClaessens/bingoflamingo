@@ -137,6 +137,12 @@ export async function handler(
   const path = event.rawPath.replace(/^\/api/, "");
   try {
     const body: unknown = event.body ? JSON.parse(event.body) : {};
+    if (method === "GET" && path === "/youtube/player") {
+      if (local) return json(200, { port: 8788 });
+      const origin = process.env.YOUTUBE_PLAYER_ORIGIN;
+      if (!origin) throw new Error("YouTube player is not configured.");
+      return json(200, { origin });
+    }
     if (method === "POST" && path === "/games") {
       const input = createGameSchema.parse(body);
       const id = randomUUID();

@@ -84,6 +84,14 @@ beforeEach(() => {
   });
 });
 describe("game API", () => {
+  it("provides the isolated YouTube player origin without exposing credentials", async () => {
+    vi.stubEnv("YOUTUBE_PLAYER_ORIGIN", "https://player.example.com");
+    const result = await handler(event("GET", "/youtube/player"));
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body ?? "{}")).toEqual({ origin: "https://player.example.com" });
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.ssmSend).not.toHaveBeenCalled();
+  });
   it("creates a game without storing or exposing its organizer token in the game", async () => {
     const result = await handler(
       event("POST", "/games", {

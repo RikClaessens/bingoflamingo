@@ -1,4 +1,4 @@
-import type { CreateGame, Game, WinRule } from "../../shared/game";
+import type { CreateGame, Game, WinRule, YoutubePlayerLocation } from "../../shared/game";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -53,6 +53,7 @@ export const api = {
       method: "POST",
       body: body({ playlistId }),
     }),
+  youtubePlayer: () => request<YoutubePlayerLocation>("/youtube/player"),
   feedback: (input: { message: string; name: string; email: string; website: string }) =>
     request<{ ok: true }>("/feedback", { method: "POST", body: body(input) }),
 };
