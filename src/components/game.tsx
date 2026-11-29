@@ -203,7 +203,7 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
           <button
             type="button"
             key={option}
-            className={`square ${marks.includes(option) ? "marked" : ""}`}
+            className={`square ${game.type === "numbers" ? "square-number" : ""} ${marks.includes(option) ? "marked" : ""}`}
             aria-pressed={marks.includes(option)}
             onClick={() => toggle(option)}
           >

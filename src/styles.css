@@ -14,6 +14,8 @@
   --pink-soft: #ff7899;
   --line: #f2dbe1;
   --shadow: 0 12px 32px rgb(87 34 64 / 9%);
+  --hero-background: linear-gradient(125deg, #ffe2e7, #fff4d8 75%);
+  --hero-heading: #d82f63;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -23,6 +25,8 @@
   --muted: #d3becb;
   --line: #594257;
   --shadow: 0 12px 32px rgb(0 0 0 / 20%);
+  --hero-background: linear-gradient(125deg, #493044, #34283f 75%);
+  --hero-heading: #ff7899;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
@@ -33,6 +37,8 @@
     --muted: #d3becb;
     --line: #594257;
     --shadow: 0 12px 32px rgb(0 0 0 / 20%);
+    --hero-background: linear-gradient(125deg, #493044, #34283f 75%);
+    --hero-heading: #ff7899;
   }
 }
 * {
@@ -180,19 +186,22 @@ main {
 .hero {
   position: relative;
   overflow: hidden;
+  background: var(--hero-background);
+  color: var(--text);
+}
+.hero-inner {
+  width: min(100% - 2rem, 1120px);
+  margin: 0 auto;
   display: grid;
   grid-template-columns: 1.2fr 0.8fr;
   align-items: center;
   min-height: 300px;
-  padding: clamp(1.5rem, 5vw, 4rem);
-  border-radius: 2rem;
-  background: linear-gradient(125deg, #ffe2e7, #fff4d8 75%);
-  color: #292333;
+  padding: clamp(1.5rem, 5vw, 4rem) 0;
 }
 .hero h1 {
   font-size: clamp(3rem, 8vw, 5.2rem);
   line-height: 0.98;
-  color: #e83c70;
+  color: var(--hero-heading);
   margin: 0.8rem 0;
 }
 .hero-sub {
@@ -489,6 +498,9 @@ legend {
 .square:active {
   transform: scale(0.95);
 }
+.square-number {
+  font-size: clamp(1.25rem, 5vw, 2.5rem);
+}
 .square.marked {
   background: #f44778;
   border-color: #e12f65;
@@ -498,6 +510,12 @@ legend {
   position: absolute;
   top: 0.25rem;
   right: 0.25rem;
+}
+.square-number .square-check {
+  width: 12px;
+  height: 12px;
+  top: 0.15rem;
+  right: 0.15rem;
 }
 .youtube-player,
 iframe {
@@ -599,10 +617,10 @@ footer span {
   .organizer-grid {
     grid-template-columns: 1fr;
   }
-  .hero {
+  .hero-inner {
     grid-template-columns: 1fr 0.65fr;
     min-height: 240px;
-    padding: 1.4rem;
+    padding: 1.4rem 0;
   }
   .hero h1 {
     font-size: clamp(2.5rem, 9vw, 4rem);

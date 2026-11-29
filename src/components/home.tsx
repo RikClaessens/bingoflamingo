@@ -117,139 +117,150 @@ export function Home() {
     }
   }
   return (
-    <div className="container">
+    <>
       <section className="hero">
-        <div>
-          <h1>{t("Let's play bingo!")}</h1>
-          <p className="hero-sub">{t("A little party in every card.")}</p>
-          <a className="primary" href="#create">
-            {t("Create a game")} <ArrowRight size={18} />
-          </a>
-        </div>
-        <img src="/flamingo.png" alt="" />
-      </section>
-      {saved.failed && (
-        <p className="error" role="alert">
-          {t("Your browser could not save this game. Bookmark your organizer link.")}
-        </p>
-      )}
-      {saved.games.length > 0 && (
-        <section className="saved">
-          <h2>{t("Your games")}</h2>
-          <div className="saved-list">
-            {saved.games.map((game) => (
-              <a className="saved-game" key={game.id} href={`/${game.id}/organize#${game.token}`}>
-                {game.title} <ArrowRight size={18} />
-              </a>
-            ))}
-          </div>
-        </section>
-      )}
-      <section id="create" className="panel create-panel">
-        <div className="section-title">
-          <span className="badge">✦</span>
+        <div className="hero-inner">
           <div>
-            <h2>{t("Create a game")}</h2>
-            <p>{t("A little party in every card.")}</p>
+            <h1>{t("Let's play bingo!")}</h1>
+            <p className="hero-sub">{t("A little party in every card.")}</p>
+            <a className="primary" href="#create">
+              {t("Create a game")} <ArrowRight size={18} />
+            </a>
           </div>
+          <img src="/flamingo.png" alt="" />
         </div>
-        <form className="stack" onSubmit={create}>
-          <label>
-            {t("Game name")}
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={80}
-              required
-            />
-          </label>
-          <fieldset>
-            <legend>{t("Game type")}</legend>
-            <div className="choice-row">
-              {(
-                [
-                  ["numbers", "Numbers"],
-                  ["free", "Your own words"],
-                  ["youtube", "Music bingo"],
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  type="button"
-                  className={`choice ${type === value ? "selected" : ""}`}
-                  aria-pressed={type === value}
-                  onClick={() => setType(value)}
-                  key={value}
-                >
-                  {value === "youtube" && <Music2 size={16} />}
-                  {t(label)}
-                </button>
+      </section>
+      <div className="container">
+        {saved.failed && (
+          <p className="error" role="alert">
+            {t("Your browser could not save this game. Bookmark your organizer link.")}
+          </p>
+        )}
+        {saved.games.length > 0 && (
+          <section className="saved">
+            <h2>{t("Your games")}</h2>
+            <div className="saved-list">
+              {saved.games.map((game) => (
+                <a className="saved-game" key={game.id} href={`/${game.id}/organize#${game.token}`}>
+                  {game.title} <ArrowRight size={18} />
+                </a>
               ))}
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>{t("Card size")}</legend>
-            <div className="choice-row">
-              {([4, 5, 6] as const).map((value) => (
-                <button
-                  type="button"
-                  key={value}
-                  className={`choice ${size === value ? "selected" : ""}`}
-                  aria-pressed={size === value}
-                  onClick={() => setSize(value)}
-                >
-                  {value} × {value}
-                </button>
-              ))}
+          </section>
+        )}
+        <section id="create" className="panel create-panel">
+          <div className="section-title">
+            <span className="badge">✦</span>
+            <div>
+              <h2>{t("Create a game")}</h2>
+              <p>{t("A little party in every card.")}</p>
             </div>
-          </fieldset>
-          {type === "free" && (
+          </div>
+          <form className="stack" onSubmit={create}>
             <label>
-              {t("Options, one per line")}{" "}
-              <small>{t("At least {count} unique options", { count: minimumOptions(size) })}</small>
-              <textarea
-                rows={7}
-                value={options}
-                onChange={(event) => setOptions(event.target.value)}
+              {t("Game name")}
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                maxLength={80}
+                required
               />
             </label>
-          )}
-          {type === "youtube" && (
-            <div className="stack">
-              <p>
-                {t("Make your YouTube playlist public and include enough available videos.")}{" "}
-                {t("At least {count} unique options", { count: minimumOptions(size) })}
-              </p>
+            <fieldset>
+              <legend>{t("Game type")}</legend>
+              <div className="choice-row">
+                {(
+                  [
+                    ["numbers", "Numbers"],
+                    ["free", "Your own words"],
+                    ["youtube", "Music bingo"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    type="button"
+                    className={`choice ${type === value ? "selected" : ""}`}
+                    aria-pressed={type === value}
+                    onClick={() => setType(value)}
+                    key={value}
+                  >
+                    {value === "youtube" && <Music2 size={16} />}
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>{t("Card size")}</legend>
+              <div className="choice-row">
+                {([4, 5, 6] as const).map((value) => (
+                  <button
+                    type="button"
+                    key={value}
+                    className={`choice ${size === value ? "selected" : ""}`}
+                    aria-pressed={size === value}
+                    onClick={() => setSize(value)}
+                  >
+                    {value} × {value}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            {type === "free" && (
               <label>
-                {t("Playlist URL")}
-                <input
-                  type="url"
-                  value={url}
-                  onChange={(event) => {
-                    setUrl(event.target.value);
-                    setEntries([]);
-                  }}
+                {t("Options, one per line")}{" "}
+                <small>
+                  {t("At least {count} unique options", { count: minimumOptions(size) })}
+                </small>
+                <textarea
+                  rows={7}
+                  value={options}
+                  onChange={(event) => setOptions(event.target.value)}
                 />
               </label>
-              <button type="button" className="secondary" disabled={busy} onClick={importPlaylist}>
-                {t("Import playlist")}
-              </button>
-              {entries.length > 0 && <p>{entries.length} ✓</p>}
-            </div>
-          )}
-          <label>
-            {t("Player names, one per line (optional)")}
-            <textarea rows={4} value={names} onChange={(event) => setNames(event.target.value)} />
-          </label>
-          {error && (
-            <p role="alert" className="error">
-              {error}
-            </p>
-          )}
-          <button className="primary" disabled={busy}>
-            {busy ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
-          </button>
-        </form>
-      </section>
-    </div>
+            )}
+            {type === "youtube" && (
+              <div className="stack">
+                <p>
+                  {t("Make your YouTube playlist public and include enough available videos.")}{" "}
+                  {t("At least {count} unique options", { count: minimumOptions(size) })}
+                </p>
+                <label>
+                  {t("Playlist URL")}
+                  <input
+                    type="url"
+                    value={url}
+                    onChange={(event) => {
+                      setUrl(event.target.value);
+                      setEntries([]);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={importPlaylist}
+                >
+                  {t("Import playlist")}
+                </button>
+                {entries.length > 0 && <p>{entries.length} ✓</p>}
+              </div>
+            )}
+            <label>
+              {t("Player names, one per line (optional)")}
+              <textarea rows={4} value={names} onChange={(event) => setNames(event.target.value)} />
+            </label>
+            {error && (
+              <p role="alert" className="error">
+                {error}
+              </p>
+            )}
+            <button className="primary" disabled={busy}>
+              {busy ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
+            </button>
+          </form>
+        </section>
+      </div>
+    </>
   );
 }
