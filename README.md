@@ -17,13 +17,15 @@ pnpm test
 pnpm synth
 ```
 
-`pnpm dev` starts both the frontend and a local API without AWS credentials. Local game data is stored in `.local-data/games.json` and survives restarts; it is separate from AWS. Feedback email is unavailable locally. For YouTube import, set `YOUTUBE_API_KEY` in an uncommitted `.env` file. Alternatively, `BINGO_API_URL=https://your-dev-cloudfront-domain pnpm dev:remote` proxies to a deployed backend.
+`pnpm dev` starts both the frontend and a local API without AWS credentials. Local game data is stored in `.local-data/games.json` and survives restarts; it is separate from AWS. Feedback email is unavailable locally. For music import, set `YOUTUBE_API_KEY` and/or `SPOTIFY_CLIENT_ID` and `SPOTIFY_CLIENT_SECRET` in an uncommitted `.env` file, then restart `pnpm dev`. Alternatively, `BINGO_API_URL=https://your-dev-cloudfront-domain pnpm dev:remote` proxies to a deployed backend.
 
-The isolated YouTube player runs on port 8788. For testing from another device on your Wi-Fi, start the API with `BINGO_PLAYER_HOST=0.0.0.0 pnpm dev`, then start a LAN frontend with `BINGO_VITE_CACHE=node_modules/.vite-lan pnpm exec vite --host 0.0.0.0 --port 3001 --strictPort`. Open your Mac's IP at port 3001; allow ports 3001 and 8788 through any local firewall.
+For testing from another device on your Wi-Fi, leave `pnpm dev` running and start a LAN frontend with `BINGO_VITE_CACHE=node_modules/.vite-lan pnpm exec vite --host 0.0.0.0 --port 3001 --strictPort`. Open your Mac's IP at port 3001; allow that port through any local firewall.
+
+LAN HTTP does not expose the modern clipboard API. Sharing buttons use a user-initiated legacy copy command when that API is unavailable. If copying is denied or unsupported, the exact sharing URL is displayed in a selectable field; it may differ from the organizer URL in the address bar.
 
 ## Playing
 
-Create a numbers, custom-options, or YouTube game. Cards are deterministic from the game ID and card number. The minimum option pool is 150% of the card's squares. The organizer can change winning patterns at any time without clearing draws. You can list player names when creating a game and share either the group page or each numbered card link. The group page and cards are public to anyone with their links, including the player names. The organizer is responsible for not assigning a card to multiple players.
+Create a numbers, custom-options, YouTube, or Spotify game. Cards are deterministic from the game ID and card number. The minimum option pool is 150% of the card's squares. The organizer can change winning patterns at any time without clearing draws. You can list player names when creating a game and share either the group page or each numbered card link. The group page and cards are public to anyone with their links, including the player names. The organizer is responsible for not assigning a card to multiple players.
 
 The organizer has **Game setup** for sharing and card links, and **Live game** for draws, winning patterns, and compact online-player status. Select one winning pattern: 1 through size-minus-1 complete rows or columns, or a full card. For example, "2 rows or columns" requires two complete rows or two complete columns, not one of each. Existing rules remain active until you select a new pattern. Potential winners appear first in the online list; expand a player to see their card with markings inferred from draws, not their private manual marks.
 
@@ -39,13 +41,13 @@ Each card sends a heartbeat every 10 seconds. A card is considered offline after
 
 ## Music and external services
 
-YouTube import requires a public playlist with at most 150 available videos, and a YouTube Data API v3 key. Create a Google Cloud project, enable the YouTube Data API v3, and create an API key restricted to that API. Store the key as a **SecureString** in AWS Systems Manager Parameter Store at `/bingoflamingo/dev/youtube-api-key` and/or `/bingoflamingo/prod/youtube-api-key`, in `eu-west-1`. Never commit the key. Lambda uses the default AWS-managed key for decryption. YouTube quotas, regional availability, embedding restrictions, and browser playback rules apply.
+Music bingo detects YouTube or Spotify automatically from the pasted playlist URL. After import, expand **Imported songs** to check the original order. Neither service is embedded: play the playlist externally with shuffle off and keep it unchanged. **Mark next song** draws the first undrawn entry in the imported order. Manual draw corrections can be filtered by title or artist; selecting an option clears the filter. Imported entries stay in their original order.
 
-YouTube runs in a sandboxed wrapper on a separate origin (a dedicated private S3 bucket behind CloudFront in AWS). This permits YouTube's cookie access without letting its scripts access the organizer's link or browser storage. The wrapper sends playback messages only to the configured parent origin; the app checks both the sender window and the player origin. Manual draw corrections can be filtered by text; selecting an option clears the filter.
+YouTube import requires a public playlist with at most 150 available videos, and a YouTube Data API v3 key. Create a Google Cloud project, enable the YouTube Data API v3, and create an API key restricted to that API. Store the key as a **SecureString** in AWS Systems Manager Parameter Store at `/bingoflamingo/dev/youtube-api-key` and/or `/bingoflamingo/prod/youtube-api-key`, in `eu-west-1`. Never commit the key. Lambda uses the default AWS-managed key for decryption. YouTube quotas and regional availability apply.
 
-If a video cannot be embedded, the organizer displays an explanation and a link to play the playlist on YouTube. **Mark next song** draws the first undrawn entry in the imported playlist order; manual corrections remain available for shuffled or skipped songs.
+Spotify import retrieves song titles and all artists using server-side client credentials, without controlling or streaming playback. The playlist must be accessible to the app, contain only songs (no missing tracks, local files or podcasts), and contain enough unique songs for the chosen size, up to 150. Duplicate track IDs or matching title/artist labels are rejected rather than discarded, and playlists changed during import must be imported again. The imported metadata is a snapshot, not a live sync. Spotify access rules and quotas still apply; use the API only with appropriate permission.
 
-Spotify is intentionally not integrated: its [Developer Policy](https://developer.spotify.com/policy) prohibits creating games. Revisit only after clarification or permission from Spotify. This is separate from the application's account-free access.
+For AWS, store the Spotify client ID and secret as separate **SecureString** parameters at `/bingoflamingo/{stage}/spotify-client-id` and `/bingoflamingo/{stage}/spotify-client-secret` (`stage` is `dev` or `prod`), in `eu-west-1`. They are read only by Lambda and never included in frontend assets, API responses, or game records.
 
 Feedback uses the existing verified SES identity `hello@huskey.nl`. The optional donation link is hidden until `VITE_DONATION_URL` is set at build time or `DONATION_URL` is configured as a GitHub environment variable.
 

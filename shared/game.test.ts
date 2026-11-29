@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { cardOptions, createGameSchema, minimumOptions, numberOptions, winningRules } from "./game";
+import {
+  cardOptions,
+  createGameSchema,
+  minimumOptions,
+  numberOptions,
+  spotifyPlaylistIdFromUrl,
+  spotifyTrackLabel,
+  winningRules,
+} from "./game";
 
 describe("bingo cards", () => {
   const game = { id: "party", size: 4 as const, options: numberOptions(4) };
@@ -69,5 +77,44 @@ describe("bingo cards", () => {
       ...new Set([...card.slice(0, 5), ...card.filter((_, index) => index % 5 === 0)]),
     ];
     expect(winningRules(card, 5, mixed, ["lines", "lines-2"])).toEqual(["lines"]);
+  });
+
+  it("recognizes copied Spotify playlist URLs without accepting other resources or hosts", () => {
+    const id = "3cEYpjA9oz9GiPac4AsH4n";
+    expect(spotifyPlaylistIdFromUrl(`https://open.spotify.com/playlist/${id}?si=share`)).toBe(id);
+    expect(spotifyPlaylistIdFromUrl(`https://open.spotify.com/intl-nl/playlist/${id}`)).toBe(id);
+    expect(spotifyPlaylistIdFromUrl(`https://open.spotify.com/track/${id}`)).toBeUndefined();
+    expect(
+      spotifyPlaylistIdFromUrl(`https://open.spotify.com.example/playlist/${id}`),
+    ).toBeUndefined();
+  });
+
+  it("requires matching ordered Spotify metadata and enough unique songs", () => {
+    const spotifyTracks = numberOptions(4).map((number, index) => ({
+      id: String(index).padStart(22, "0"),
+      title: `Song ${number}`,
+      artists: ["Artist"],
+    }));
+    const input = {
+      title: "Music",
+      type: "spotify",
+      size: 4,
+      rules: ["lines"],
+      names: [],
+      playlistId: "3cEYpjA9oz9GiPac4AsH4n",
+      spotifyTracks,
+      options: spotifyTracks.map(spotifyTrackLabel),
+    };
+    expect(createGameSchema.safeParse(input).success).toBe(true);
+    expect(
+      createGameSchema.safeParse({ ...input, spotifyTracks: [...spotifyTracks].reverse() }).success,
+    ).toBe(false);
+    expect(
+      createGameSchema.safeParse({
+        ...input,
+        options: input.options.slice(1),
+        spotifyTracks: spotifyTracks.slice(1),
+      }).success,
+    ).toBe(false);
   });
 });

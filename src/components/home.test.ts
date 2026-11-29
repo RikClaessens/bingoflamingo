@@ -4,12 +4,93 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../lib/language";
 import { Home } from "./home";
+import { api } from "../lib/api";
+
+const imported = vi.hoisted(() => ({
+  spotify: Array.from({ length: 24 }, (_, index) => ({
+    id: String(index).padStart(22, "0"),
+    title: `Song ${index + 1}`,
+    artists: ["Artist"],
+  })),
+  youtube: Array.from({ length: 24 }, (_, index) => ({
+    title: `Video ${index + 1}`,
+    videoId: `video_${index}`,
+  })),
+}));
+vi.mock("../lib/api", () => ({
+  api: {
+    spotify: vi.fn().mockResolvedValue({ entries: imported.spotify }),
+    youtube: vi.fn().mockResolvedValue({ entries: imported.youtube }),
+  },
+}));
 
 afterEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+it.each(["spotify", "youtube"] as const)(
+  "detects %s from the pasted URL and offers a collapsed ordered preview",
+  async (source) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.mocked(api.spotify).mockClear();
+    vi.mocked(api.youtube).mockClear();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(createElement(LanguageProvider, null, createElement(Home))),
+      );
+      const music = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+        (button) => button.textContent === "Music bingo",
+      );
+      if (!music) throw new Error("Missing music choice");
+      await act(async () => music.click());
+      const input = container.querySelector<HTMLInputElement>('input[type="url"]');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (!input || !setter) throw new Error("Missing playlist input");
+      const id = "3cEYpjA9oz9GiPac4AsH4n";
+      await act(async () => {
+        setter.call(
+          input,
+          source === "spotify"
+            ? `https://open.spotify.com/playlist/${id}?si=share`
+            : `https://www.youtube.com/playlist?list=${id}`,
+        );
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const button = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+        (item) => item.textContent === "Import playlist",
+      );
+      if (!button) throw new Error("Missing import button");
+      await act(async () => button.click());
+      expect(source === "spotify" ? api.spotify : api.youtube).toHaveBeenCalledWith(id);
+      expect(source === "spotify" ? api.youtube : api.spotify).not.toHaveBeenCalled();
+      const preview = container.querySelector("details");
+      expect(preview?.open).toBe(false);
+      expect(
+        Array.from(container.querySelectorAll(".playlist-preview li"), (item) => item.textContent),
+      ).toEqual(
+        source === "spotify"
+          ? imported.spotify.map((track) => `${track.title} - Artist`)
+          : imported.youtube.map((entry) => entry.title),
+      );
+      expect(
+        Array.from(container.querySelectorAll("button"), (item) => item.textContent),
+      ).not.toContain("Spotify");
+      await act(async () => {
+        setter.call(input, "");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(container.querySelector(".playlist-preview")).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  },
+);
 
 it.each([false, true])(
   "confirms recent-game removal and handles storage failure (%s)",

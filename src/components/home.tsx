@@ -1,7 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { ArrowRight, Hash, Music2, Text, Trash2 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
-import { createGameSchema, minimumOptions, type CreateGame } from "../../shared/game";
+import {
+  createGameSchema,
+  minimumOptions,
+  spotifyPlaylistIdFromUrl,
+  spotifyTrackLabel,
+  type CreateGame,
+  type SpotifyTrack,
+} from "../../shared/game";
 import { api } from "../lib/api";
 import { useLanguage } from "../lib/language";
 
@@ -116,6 +123,7 @@ export function Home() {
   const [names, setNames] = useState("");
   const [url, setUrl] = useState("");
   const [entries, setEntries] = useState<{ title: string; videoId: string }[]>([]);
+  const [spotifyEntries, setSpotifyEntries] = useState<SpotifyTrack[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(() => {
@@ -135,17 +143,38 @@ export function Home() {
       .split(/\r?\n/)
       .map((line) => line.trim())
       .filter(Boolean);
+  const music = type === "youtube" || type === "spotify";
+  const importedOptions =
+    type === "spotify"
+      ? spotifyEntries.map(spotifyTrackLabel)
+      : entries.map((entry) => entry.title);
+  function changeType(next: CreateGame["type"]) {
+    if (next === type) return;
+    setType(next);
+    setUrl("");
+    setEntries([]);
+    setSpotifyEntries([]);
+    setError("");
+  }
   async function importPlaylist() {
-    const id = playlistId(url);
+    const spotifyId = spotifyPlaylistIdFromUrl(url);
+    const id = spotifyId ?? playlistId(url);
     if (!id) {
-      setError(t("Please enter a valid YouTube playlist URL."));
+      setError(t("Please enter a valid YouTube or Spotify playlist URL."));
       return;
     }
     setBusy(true);
     setError("");
     setEntries([]);
+    setSpotifyEntries([]);
     try {
-      setEntries((await api.youtube(id)).entries);
+      if (spotifyId) {
+        setSpotifyEntries((await api.spotify(id)).entries);
+        setType("spotify");
+      } else {
+        setEntries((await api.youtube(id)).entries);
+        setType("youtube");
+      }
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -167,11 +196,15 @@ export function Home() {
             ? lines(options)
             : type === "youtube"
               ? entries.map((entry) => entry.title)
-              : [],
+              : type === "spotify"
+                ? spotifyEntries.map(spotifyTrackLabel)
+                : [],
         names: lines(names),
         ...(type === "youtube"
           ? { playlistId: playlistId(url), videoIds: entries.map((entry) => entry.videoId) }
-          : {}),
+          : type === "spotify"
+            ? { playlistId: spotifyPlaylistIdFromUrl(url), spotifyTracks: spotifyEntries }
+            : {}),
       };
       const input = createGameSchema.parse(candidate);
       const result = await api.create(input);
@@ -250,9 +283,10 @@ export function Home() {
                 ).map(([value, label]) => (
                   <button
                     type="button"
-                    className={`choice ${type === value ? "selected" : ""}`}
-                    aria-pressed={type === value}
-                    onClick={() => setType(value)}
+                    className={`choice ${(value === "youtube" ? music : type === value) ? "selected" : ""}`}
+                    aria-pressed={value === "youtube" ? music : type === value}
+                    disabled={busy}
+                    onClick={() => changeType(value === "youtube" && music ? type : value)}
                     key={value}
                   >
                     {value === "numbers" && <Hash size={16} aria-hidden="true" />}
@@ -292,10 +326,12 @@ export function Home() {
                 />
               </label>
             )}
-            {type === "youtube" && (
+            {music && (
               <div className="stack">
                 <p>
-                  {t("Make your YouTube playlist public and include enough available videos.")}{" "}
+                  {t(
+                    "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.",
+                  )}{" "}
                   {t("At least {count} unique options", { count: minimumOptions(size) })}
                 </p>
                 <label>
@@ -303,9 +339,11 @@ export function Home() {
                   <input
                     type="url"
                     value={url}
+                    disabled={busy}
                     onChange={(event) => {
                       setUrl(event.target.value);
                       setEntries([]);
+                      setSpotifyEntries([]);
                     }}
                   />
                 </label>
@@ -317,7 +355,33 @@ export function Home() {
                 >
                   {t("Import playlist")}
                 </button>
-                {entries.length > 0 && <p>{entries.length} ✓</p>}
+                {importedOptions.length > 0 && (
+                  <>
+                    <p role="status">
+                      {t("{count} songs imported in playlist order.", {
+                        count: importedOptions.length,
+                      })}
+                    </p>
+                    {type === "spotify" && (
+                      <a
+                        className="back"
+                        href={`https://open.spotify.com/playlist/${spotifyPlaylistIdFromUrl(url)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {t("Song information from Spotify")}
+                      </a>
+                    )}
+                    <details>
+                      <summary>{t("Imported songs")}</summary>
+                      <ol className="playlist-preview">
+                        {importedOptions.map((option, index) => (
+                          <li key={index}>{option}</li>
+                        ))}
+                      </ol>
+                    </details>
+                  </>
+                )}
               </div>
             )}
             <label>

@@ -17,12 +17,13 @@ vi.mock("../lib/api", () => ({
       rules,
       version: game.version + 1,
     })),
-    youtubePlayer: vi.fn().mockResolvedValue({ port: 8788 }),
-    draw: vi.fn().mockImplementation(async (game: Game, _token: string, option: number) => ({
-      ...game,
-      draws: [...game.draws, option],
-      version: game.version + 1,
-    })),
+    draw: vi
+      .fn()
+      .mockImplementation(async (game: Game, _token: string, option: number, drawn: boolean) => ({
+        ...game,
+        draws: drawn ? [...game.draws, option] : game.draws.filter((entry) => entry !== option),
+        version: game.version + 1,
+      })),
   },
 }));
 
@@ -31,98 +32,178 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("isolates YouTube on a separate origin and only draws songs reported by that player", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  window.location.hash = "secret";
-  const game: Game = {
-    id: "youtube-party",
-    title: "Music",
-    type: "youtube",
-    size: 4,
-    options: numberOptions(4),
-    rules: ["lines"],
-    names: [],
-    draws: [],
-    version: 0,
-    createdAt: "2026-01-01T00:00:00Z",
-    playlistId: "public_playlist",
-    videoIds: ["video_one", "video_two"],
-  };
-  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-  client.setQueryData(["game", game.id], game);
-  client.setQueryData(["presence", game.id, "secret"], { cards: [] });
-  client.setQueryData(["youtube-player-location"], "http://localhost:8788");
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  try {
-    await act(async () =>
-      root.render(
-        createElement(
-          QueryClientProvider,
-          { client },
-          createElement(LanguageProvider, null, createElement(Organizer, { id: game.id })),
+it.each(["copied", "blocked", "denied"] as const)(
+  "copies the actual sharing URL or exposes it for manual copying (%s)",
+  async (mode) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    window.location.hash = "secret";
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const command = Object.getOwnPropertyDescriptor(document, "execCommand");
+    let copied = "";
+    const legacyCopy = vi.fn(() => {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLTextAreaElement)) throw new Error("Missing selected copy field");
+      copied = field.value;
+      return mode === "copied";
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value:
+        mode === "denied"
+          ? { writeText: vi.fn().mockRejectedValue(new Error("Not allowed")) }
+          : undefined,
+    });
+    Object.defineProperty(document, "execCommand", { configurable: true, value: legacyCopy });
+    const game: Game = {
+      id: "copy-party",
+      title: "Copy",
+      type: "numbers",
+      size: 4,
+      options: numberOptions(4),
+      rules: ["lines"],
+      names: [],
+      draws: [],
+      version: 0,
+      createdAt: "2026-01-01T00:00:00Z",
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(["game", game.id], game);
+    client.setQueryData(["presence", game.id, "secret"], { cards: [] });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(LanguageProvider, null, createElement(Organizer, { id: game.id })),
+          ),
         ),
-      ),
-    );
-    const iframe = container.querySelector("iframe");
-    if (!iframe) throw new Error("Missing YouTube player");
-    const origin = new URL(iframe.src).origin;
-    expect(origin).not.toBe(window.location.origin);
-    const report = (source: Window | null, sender: string) =>
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          source,
-          origin: sender,
-          data: { type: "youtube-playing", videoId: "video_one" },
-        }),
       );
-    vi.mocked(api.draw).mockClear();
-    await act(async () => {
-      report(iframe.contentWindow, window.location.origin);
-      report(window, origin);
-    });
-    expect(api.draw).not.toHaveBeenCalled();
-    await act(async () => report(iframe.contentWindow, origin));
-    expect(api.draw).toHaveBeenCalledWith(game, "secret", 0, true);
-    expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0]);
-    const nextSong = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
-      (button) => button.textContent?.includes("Mark next song"),
-    );
-    if (!nextSong) throw new Error("Missing next song button");
-    await act(async () => nextSong.click());
-    expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0, 1]);
-    await act(async () => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          source: iframe.contentWindow,
-          origin,
-          data: { type: "youtube-error", code: 150 },
-        }),
+      const setup = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+        (button) => button.textContent === "Game setup",
       );
-    });
-    expect(container.textContent).toContain("does not allow embedding");
-    expect(
-      container.querySelector('a[href="https://www.youtube.com/playlist?list=public_playlist"]'),
-    ).not.toBeNull();
-    await act(async () => {
-      window.dispatchEvent(
-        new MessageEvent("message", {
-          source: iframe.contentWindow,
-          origin,
-          data: { type: "youtube-playing", videoId: "video_two" },
-        }),
+      if (!setup) throw new Error("Missing setup tab");
+      await act(async () => setup.focus());
+      const share = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+        (button) => button.textContent?.includes("Share player page"),
       );
-    });
-    expect(container.textContent).not.toContain("does not allow embedding");
-    expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0, 1]);
-  } finally {
-    await act(async () => root.unmount());
-    client.clear();
-    container.remove();
-    window.location.hash = "";
-  }
-});
+      if (!share) throw new Error("Missing sharing button");
+      await act(async () => share.focus());
+      await act(async () => share.click());
+      const expected = `${window.location.origin}/copy-party/players`;
+      if (mode === "copied") {
+        expect(copied).toBe(expected);
+        expect(container.textContent).toContain("Copied!");
+        expect(document.activeElement).toBe(share);
+        expect(container.querySelector("textarea")).toBeNull();
+      } else {
+        expect(
+          container.querySelector<HTMLInputElement>('input[aria-label="Link to copy"]')?.value,
+        ).toBe(expected);
+        expect(container.textContent).toContain("Select the link below");
+      }
+      if (mode === "denied") expect(legacyCopy).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      container.remove();
+      window.location.hash = "";
+      if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+      if (command) Object.defineProperty(document, "execCommand", command);
+      else Reflect.deleteProperty(document, "execCommand");
+    }
+  },
+);
+
+it.each(["youtube", "spotify"] as const)(
+  "runs %s externally and marks remaining songs in imported order",
+  async (type) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    window.location.hash = "secret";
+    const game: Game = {
+      id: "youtube-party",
+      title: "Music",
+      type,
+      size: 4,
+      options: numberOptions(4).map((number) => `Song ${number} - Artist`),
+      rules: ["lines"],
+      names: [],
+      draws: [],
+      version: 0,
+      createdAt: "2026-01-01T00:00:00Z",
+      playlistId: "3cEYpjA9oz9GiPac4AsH4n",
+      videoIds: ["video_one", "video_two"],
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(["game", game.id], game);
+    client.setQueryData(["presence", game.id, "secret"], { cards: [] });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(LanguageProvider, null, createElement(Organizer, { id: game.id })),
+          ),
+        ),
+      );
+      expect(container.querySelector("iframe")).toBeNull();
+      vi.mocked(api.draw).mockClear();
+      await act(async () => {
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            source: window,
+            origin: window.location.origin,
+            data: { type: "youtube-playing", videoId: "video_one" },
+          }),
+        );
+      });
+      expect(api.draw).not.toHaveBeenCalled();
+      const nextSong = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+        (button) => button.textContent?.includes("Mark next song"),
+      );
+      if (!nextSong) throw new Error("Missing next song button");
+      await act(async () => nextSong.click());
+      expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0]);
+      const input = container.querySelector<HTMLInputElement>('input[type="search"]');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (!input || !setter) throw new Error("Missing search input");
+      await act(async () => {
+        setter.call(input, "Song 3 - Artist");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(container.querySelectorAll(".draw-option")).toHaveLength(1);
+      await act(async () => container.querySelector<HTMLButtonElement>(".draw-option")?.click());
+      expect(input.value).toBe("");
+      await act(async () => nextSong.click());
+      expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0, 2, 1]);
+      expect(
+        Array.from(
+          container.querySelectorAll(".music-draw-history li"),
+          (item) => item.textContent,
+        ),
+      ).toEqual(["Song 2 - Artist", "Song 3 - Artist", "Song 1 - Artist"]);
+      expect(container.textContent).toContain("Next song: Song 4 - Artist");
+      const href =
+        type === "spotify"
+          ? "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"
+          : "https://www.youtube.com/playlist?list=3cEYpjA9oz9GiPac4AsH4n";
+      expect(container.querySelector(`a[href="${href}"]`)).not.toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      container.remove();
+      window.location.hash = "";
+    }
+  },
+);
 
 it.each(["numbers", "free"] as const)(
   "keeps one %s label through marking, unmarking, and a completed row",

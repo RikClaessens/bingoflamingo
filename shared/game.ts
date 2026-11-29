@@ -21,7 +21,6 @@ export const winRuleSchema = z.enum([
   "lines-5",
 ]);
 export type WinRule = z.infer<typeof winRuleSchema>;
-export type YoutubePlayerLocation = { origin: string } | { port: number };
 export const rulesSchema = z.array(winRuleSchema).min(1).max(17);
 
 export function rulesForSize(size: number): WinRule[] {
@@ -31,10 +30,34 @@ export function rulesForSize(size: number): WinRule[] {
   });
 }
 
+export const spotifyIdSchema = z.string().regex(/^[A-Za-z0-9]{22}$/);
+export const spotifyTrackSchema = z.object({
+  id: spotifyIdSchema,
+  title: z.string().trim().min(1).max(160),
+  artists: z.array(z.string().trim().min(1).max(160)).min(1).max(50),
+});
+export type SpotifyTrack = z.infer<typeof spotifyTrackSchema>;
+
+export function spotifyTrackLabel(track: SpotifyTrack): string {
+  return `${track.title} - ${track.artists.join(", ")}`;
+}
+
+export function spotifyPlaylistIdFromUrl(input: string): string | undefined {
+  try {
+    const url = new URL(input);
+    if (url.protocol !== "https:" || url.hostname !== "open.spotify.com") return undefined;
+    return url.pathname.match(
+      /^\/(?:intl-[a-z]{2}(?:-[a-z]{2})?\/)?playlist\/([A-Za-z0-9]{22})\/?$/,
+    )?.[1];
+  } catch {
+    return undefined;
+  }
+}
+
 export const createGameSchema = z
   .object({
     title: z.string().trim().min(1).max(80),
-    type: z.enum(["numbers", "free", "youtube"]),
+    type: z.enum(["numbers", "free", "youtube", "spotify"]),
     size: sizeSchema,
     options: z.array(z.string().trim().min(1).max(160)).max(150),
     rules: rulesSchema,
@@ -53,6 +76,7 @@ export const createGameSchema = z
       )
       .max(150)
       .optional(),
+    spotifyTracks: z.array(spotifyTrackSchema).max(150).optional(),
   })
   .superRefine((game, context) => {
     if (
@@ -84,6 +108,20 @@ export const createGameSchema = z
       context.addIssue({
         code: "custom",
         message: "A YouTube playlist is required.",
+        path: ["playlistId"],
+      });
+    }
+    if (
+      game.type === "spotify" &&
+      (!spotifyIdSchema.safeParse(game.playlistId).success ||
+        !game.spotifyTracks ||
+        game.spotifyTracks.length !== game.options.length ||
+        new Set(game.spotifyTracks.map((track) => track.id)).size !== game.spotifyTracks.length ||
+        game.spotifyTracks.some((track, index) => spotifyTrackLabel(track) !== game.options[index]))
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "A Spotify playlist with matching songs is required.",
         path: ["playlistId"],
       });
     }

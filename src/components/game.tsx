@@ -34,18 +34,51 @@ function Header({ game }: { game: Game }) {
         <ArrowLeft size={16} /> {t("Home")}
       </a>
       <h1 className="page-title">{game.title}</h1>
+      {game.type === "spotify" && (
+        <a
+          className="back"
+          href={`https://open.spotify.com/playlist/${game.playlistId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {t("Song information from Spotify")}
+        </a>
+      )}
     </>
   );
 }
 function CopyLink({ path, label }: { path: string; label: string }) {
   const { t } = useLanguage();
   const [status, setStatus] = useState("");
+  const [manualLink, setManualLink] = useState("");
   async function copy() {
+    const link = `${window.location.origin}${path}`;
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+      } else {
+        const previous = document.activeElement;
+        const field = document.createElement("textarea");
+        field.value = link;
+        field.readOnly = true;
+        field.style.cssText =
+          "position:fixed;top:0;left:0;opacity:0;font-size:16px;pointer-events:none";
+        document.body.append(field);
+        try {
+          field.focus({ preventScroll: true });
+          field.select();
+          field.setSelectionRange(0, link.length);
+          if (!document.execCommand?.("copy")) throw new Error("Copy command was not available.");
+        } finally {
+          field.remove();
+          if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
+        }
+      }
+      setManualLink("");
       setStatus(t("Copied!"));
     } catch {
-      setStatus(t("Could not copy the link. Copy it from the address bar."));
+      setManualLink(link);
+      setStatus(t("Could not copy automatically. Select the link below and copy it."));
     }
   }
   return (
@@ -54,6 +87,14 @@ function CopyLink({ path, label }: { path: string; label: string }) {
         <Copy size={16} /> {label}
       </button>
       {status && <span role="status">{status}</span>}
+      {manualLink && (
+        <input
+          aria-label={t("Link to copy")}
+          value={manualLink}
+          readOnly
+          onFocus={(event) => event.currentTarget.select()}
+        />
+      )}
     </div>
   );
 }
@@ -371,6 +412,7 @@ export function Organizer({ id }: { id: string }) {
     void draw(left[random[0] % left.length], true);
   }
   const online = presence.data?.cards ?? [];
+  const music = game.type === "youtube" || game.type === "spotify";
   const nextSong = game.options.findIndex((_, index) => !game.draws.includes(index));
   return (
     <div className="container">
@@ -442,7 +484,7 @@ export function Organizer({ id }: { id: string }) {
             <div className="panel draw-panel stack">
               <p className="eyebrow">{t("Latest draw")}</p>
               <LatestDraw game={game} />
-              {game.type !== "youtube" && (
+              {!music && (
                 <button
                   className="primary"
                   type="button"
@@ -455,20 +497,29 @@ export function Organizer({ id }: { id: string }) {
                     : t("Next draw")}
                 </button>
               )}
-              {game.type === "youtube" && game.playlistId && (
+              {music && game.playlistId && (
                 <>
                   <p>
                     {t(
-                      "Play the playlist here. Songs are drawn when playback starts; you can adjust draws below.",
+                      "Play your playlist outside the app with shuffle off. Keep its order unchanged and mark each song when it plays.",
                     )}
                   </p>
-                  <YoutubePlayer
-                    key={game.round ?? 0}
-                    game={game}
-                    onPlay={(index) => {
-                      if (!game.draws.includes(index) && !busy) void draw(index, true);
-                    }}
-                  />
+                  <a
+                    className="back"
+                    href={
+                      game.type === "spotify"
+                        ? `https://open.spotify.com/playlist/${game.playlistId}`
+                        : `https://www.youtube.com/playlist?list=${encodeURIComponent(game.playlistId)}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t(
+                      game.type === "spotify"
+                        ? "Open playlist on Spotify"
+                        : "Open playlist on YouTube",
+                    )}
+                  </a>
                   <button
                     className="secondary"
                     type="button"
@@ -488,14 +539,22 @@ export function Organizer({ id }: { id: string }) {
             <OnlinePlayers game={game} cards={online} error={presence.error} />
             <div className="panel stack history-panel">
               <h2>{t("Draw history")}</h2>
-              <p>
-                {game.draws.length === 0
-                  ? t("No draws yet")
-                  : [...game.draws]
-                      .reverse()
-                      .map((option) => game.options[option])
-                      .join(" · ")}
-              </p>
+              {game.draws.length === 0 ? (
+                <p>{t("No draws yet")}</p>
+              ) : music ? (
+                <ol className="music-draw-history" reversed start={game.draws.length}>
+                  {[...game.draws].reverse().map((option) => (
+                    <li key={option}>{game.options[option]}</li>
+                  ))}
+                </ol>
+              ) : (
+                <p>
+                  {[...game.draws]
+                    .reverse()
+                    .map((option) => game.options[option])
+                    .join(" · ")}
+                </p>
+              )}
               <details className="draw-corrections">
                 <summary>{t("Draw corrections")}</summary>
                 <h3>{t("Mark or unmark a draw")}</h3>
@@ -730,98 +789,10 @@ function LatestDraw({ game }: { game: Game }) {
     previous.current = game.draws;
   }, [game.draws, latest]);
   return (
-    <div className="latest-draw">
+    <div className={`latest-draw ${game.type === "numbers" ? "" : "latest-draw-text"}`}>
       <span className={animation ? "draw-reveal" : ""} key={animation}>
         {latest === undefined ? t("Ready when you are!") : game.options[latest]}
       </span>
     </div>
-  );
-}
-
-function YoutubePlayer({ game, onPlay }: { game: Game; onPlay: (index: number) => void }) {
-  const { t } = useLanguage();
-  const playerLocation = useQuery({
-    queryKey: ["youtube-player-location"],
-    queryFn: async () => {
-      const configuration = await api.youtubePlayer();
-      const url = new URL(
-        "origin" in configuration ? configuration.origin : window.location.origin,
-      );
-      if ("port" in configuration) url.port = String(configuration.port);
-      if (!["http:", "https:"].includes(url.protocol) || url.origin === window.location.origin) {
-        throw new Error("YouTube player must use a separate origin.");
-      }
-      return url.origin;
-    },
-    staleTime: Infinity,
-  });
-  const origin = playerLocation.data;
-  const ref = useRef<HTMLIFrameElement>(null);
-  const callback = useRef(onPlay);
-  callback.current = onPlay;
-  const videoIds = useRef(game.videoIds);
-  videoIds.current = game.videoIds;
-  const [error, setError] = useState("");
-  useEffect(() => {
-    function receive(event: MessageEvent<unknown>) {
-      if (!origin || event.source !== ref.current?.contentWindow || event.origin !== origin) return;
-      if (typeof event.data !== "object" || event.data === null || !("type" in event.data)) return;
-      if (event.data.type === "youtube-error") {
-        const code = "code" in event.data ? event.data.code : undefined;
-        setError(
-          t(
-            code === 100 || code === 101 || code === 150
-              ? "This video is unavailable or does not allow embedding. Open the playlist on YouTube and mark songs manually, or choose videos that allow embedding."
-              : "YouTube player failed to load.",
-          ),
-        );
-      }
-      if (
-        event.data.type === "youtube-playing" &&
-        "videoId" in event.data &&
-        typeof event.data.videoId === "string"
-      ) {
-        const index = videoIds.current?.indexOf(event.data.videoId) ?? -1;
-        if (index >= 0) {
-          setError("");
-          callback.current(index);
-        }
-      }
-    }
-    window.addEventListener("message", receive);
-    return () => {
-      window.removeEventListener("message", receive);
-    };
-  }, [t, origin]);
-  if (!origin) return <Loading error={playerLocation.error} />;
-  const parameters = new URLSearchParams({
-    playlist: game.playlistId ?? "",
-    parent: window.location.origin,
-  });
-  return (
-    <>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      <iframe
-        ref={ref}
-        className="youtube-player"
-        title={t("YouTube playlist")}
-        src={`${origin}/player/youtube.html#${parameters}`}
-        sandbox="allow-scripts allow-same-origin allow-presentation"
-        referrerPolicy="strict-origin-when-cross-origin"
-        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-      />
-      <a
-        className="back"
-        href={`https://www.youtube.com/playlist?list=${encodeURIComponent(game.playlistId ?? "")}`}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {t("Open playlist on YouTube")}
-      </a>
-    </>
   );
 }

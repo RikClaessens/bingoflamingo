@@ -84,14 +84,6 @@ beforeEach(() => {
   });
 });
 describe("game API", () => {
-  it("provides the isolated YouTube player origin without exposing credentials", async () => {
-    vi.stubEnv("YOUTUBE_PLAYER_ORIGIN", "https://player.example.com");
-    const result = await handler(event("GET", "/youtube/player"));
-    expect(result.statusCode).toBe(200);
-    expect(JSON.parse(result.body ?? "{}")).toEqual({ origin: "https://player.example.com" });
-    expect(mocks.send).not.toHaveBeenCalled();
-    expect(mocks.ssmSend).not.toHaveBeenCalled();
-  });
   it("creates a game without storing or exposing its organizer token in the game", async () => {
     const result = await handler(
       event("POST", "/games", {
@@ -228,6 +220,23 @@ describe("game API", () => {
       const result = await handler(event("POST", "/youtube", { playlistId: "playlist" }));
       expect(result.statusCode).toBe(500);
       expect(JSON.parse(result.body ?? "{}").error).toBe("YouTube API key is not configured.");
+    } finally {
+      log.mockRestore();
+    }
+  });
+  it("reports missing Spotify credentials without calling Spotify", async () => {
+    vi.stubEnv("SPOTIFY_CLIENT_ID_PARAMETER", "/test/spotify-client-id");
+    vi.stubEnv("SPOTIFY_CLIENT_SECRET_PARAMETER", "/test/spotify-client-secret");
+    mocks.ssmSend.mockRejectedValue(
+      Object.assign(new Error("missing"), { name: "ParameterNotFound" }),
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const result = await handler(
+        event("POST", "/spotify", { playlistId: "3cEYpjA9oz9GiPac4AsH4n" }),
+      );
+      expect(result.statusCode).toBe(500);
+      expect(JSON.parse(result.body ?? "{}").error).toBe("Spotify credentials are not configured.");
     } finally {
       log.mockRestore();
     }

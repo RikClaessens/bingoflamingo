@@ -16,9 +16,11 @@ import {
   numberOptions,
   rulesSchema,
   rulesForSize,
+  spotifyIdSchema,
   type Game,
 } from "../shared/game.ts";
 import { LocalStore } from "./local-store.ts";
+import { spotifyPlaylist } from "./spotify.ts";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const ses = new SESv2Client({});
@@ -75,7 +77,10 @@ function authorized(item: StoredGame, event: APIGatewayProxyEventV2): boolean {
 
 async function youtubePlaylist(id: string) {
   const parameter = process.env.YOUTUBE_KEY_PARAMETER;
-  const result = !local && parameter ? await getYoutubeKey(parameter) : undefined;
+  const result =
+    !local && parameter
+      ? await getParameter(parameter, "YouTube API key is not configured.")
+      : undefined;
   const key = local ? process.env.YOUTUBE_API_KEY : result;
   if (!key) throw new Error("YouTube API key is not configured.");
   const entries: { title: string; videoId: string }[] = [];
@@ -118,13 +123,13 @@ async function youtubePlaylist(id: string) {
   } while (pageToken);
   return entries;
 }
-async function getYoutubeKey(name: string) {
+async function getParameter(name: string, missingMessage: string) {
   try {
     const result = await ssm.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
     return result.Parameter?.Value;
   } catch (error) {
     if (error instanceof Error && error.name === "ParameterNotFound") {
-      throw new Error("YouTube API key is not configured.");
+      throw new Error(missingMessage);
     }
     throw error;
   }
@@ -137,12 +142,6 @@ export async function handler(
   const path = event.rawPath.replace(/^\/api/, "");
   try {
     const body: unknown = event.body ? JSON.parse(event.body) : {};
-    if (method === "GET" && path === "/youtube/player") {
-      if (local) return json(200, { port: 8788 });
-      const origin = process.env.YOUTUBE_PLAYER_ORIGIN;
-      if (!origin) throw new Error("YouTube player is not configured.");
-      return json(200, { origin });
-    }
     if (method === "POST" && path === "/games") {
       const input = createGameSchema.parse(body);
       const id = randomUUID();
@@ -181,6 +180,22 @@ export async function handler(
         })
         .parse(body);
       return json(200, { entries: await youtubePlaylist(input.playlistId) });
+    }
+    if (method === "POST" && path === "/spotify") {
+      const input = z.object({ playlistId: spotifyIdSchema }).parse(body);
+      const missing = "Spotify credentials are not configured.";
+      const [clientId, clientSecret] = local
+        ? [process.env.SPOTIFY_CLIENT_ID, process.env.SPOTIFY_CLIENT_SECRET]
+        : await Promise.all(
+            [
+              process.env.SPOTIFY_CLIENT_ID_PARAMETER,
+              process.env.SPOTIFY_CLIENT_SECRET_PARAMETER,
+            ].map((name) => (name ? getParameter(name, missing) : undefined)),
+          );
+      if (!clientId || !clientSecret) throw new Error(missing);
+      return json(200, {
+        entries: await spotifyPlaylist(input.playlistId, { clientId, clientSecret }),
+      });
     }
     if (method === "POST" && path === "/feedback") {
       const input = z

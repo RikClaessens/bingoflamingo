@@ -620,6 +620,16 @@ legend {
 .draw-corrections h3 {
   margin: 0.5rem 0;
 }
+.draw-corrections .draw-options {
+  margin-top: 0.75rem;
+}
+.music-draw-history {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.5rem;
+  overflow-wrap: anywhere;
+}
 .panel h2 {
   display: flex;
   gap: 0.5rem;
@@ -647,6 +657,16 @@ legend {
 .latest-draw span {
   display: inline-block;
   max-width: 100%;
+}
+.latest-draw-text {
+  font-size: clamp(1.2rem, 2.8vw, 2rem);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.playlist-preview {
+  max-height: 240px;
+  overflow-y: auto;
+  padding-left: 1.5rem;
 }
 .draw-reveal {
   animation: draw-reveal 0.55s ease-out;
@@ -854,15 +874,6 @@ legend {
   font-size: 0.85rem;
   line-height: 1;
   animation: celebrate-sparkle 1.1s ease-out;
-}
-.youtube-player,
-iframe {
-  max-width: 100%;
-}
-.youtube-player {
-  width: 100%;
-  height: 250px;
-  border: 0;
 }
 .error {
   color: #c32552;

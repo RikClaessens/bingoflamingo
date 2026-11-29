@@ -19,7 +19,6 @@ const translations = {
   Numbers: "Getallen",
   "Your own words": "Eigen woorden",
   "YouTube playlist": "YouTube-afspeellijst",
-  "YouTube player failed to load.": "De YouTube-speler kon niet worden geladen.",
   "Card size": "Kaartformaat",
   "Winning patterns": "Winnende patronen",
   "Game setup": "Spel instellen",
@@ -40,8 +39,13 @@ const translations = {
   "Mark next song": "Volgende nummer afstrepen",
   "Next song": "Volgend nummer",
   "Open playlist on YouTube": "Open afspeellijst op YouTube",
-  "This video is unavailable or does not allow embedding. Open the playlist on YouTube and mark songs manually, or choose videos that allow embedding.":
-    "Deze video is niet beschikbaar of mag niet worden ingesloten. Open de afspeellijst op YouTube en streep nummers handmatig af, of kies video's die mogen worden ingesloten.",
+  "Open playlist on Spotify": "Open afspeellijst op Spotify",
+  "Song information from Spotify": "Nummerinformatie van Spotify",
+  "Imported songs": "Geïmporteerde nummers",
+  "{count} songs imported in playlist order.":
+    "{count} nummers geïmporteerd in afspeellijstvolgorde.",
+  "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.":
+    "Plak de URL van een openbare YouTube- of Spotify-afspeellijst. Gebruik unieke nummers, verander de volgorde niet en speel buiten de app af met shuffle uit.",
   Drawn: "Getrokken",
   "Card links": "Kaartlinks",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",
@@ -98,8 +102,8 @@ const translations = {
   "Something went wrong": "Er ging iets mis",
   "Try again": "Probeer opnieuw",
   "Game not found": "Spel niet gevonden",
-  "Play the playlist here. Songs are drawn when playback starts; you can adjust draws below.":
-    "Speel de afspeellijst hier af. Nummers worden getrokken als ze beginnen; je kunt de trekkingen hieronder aanpassen.",
+  "Play your playlist outside the app with shuffle off. Keep its order unchanged and mark each song when it plays.":
+    "Speel je afspeellijst buiten de app af met shuffle uit. Verander de volgorde niet en streep elk nummer af wanneer het speelt.",
   Feedback: "Feedback",
   "Send the flamingo a note": "Stuur de flamingo een berichtje",
   "Your message": "Jouw bericht",
@@ -120,6 +124,8 @@ const translations = {
   "This game has no named players yet.": "Dit spel heeft nog geen spelersnamen.",
   "Choose at least one winning pattern.": "Kies minstens één winnend patroon.",
   "Please enter a valid YouTube playlist URL.": "Vul een geldige YouTube-afspeellijst-URL in.",
+  "Please enter a valid YouTube or Spotify playlist URL.":
+    "Vul een geldige YouTube- of Spotify-afspeellijst-URL in.",
   "The organizer link is missing. Open your saved secret link.":
     "De spelleiderlink ontbreekt. Open je opgeslagen geheime link.",
   "Music bingo": "Muziekbingo",
@@ -131,15 +137,40 @@ const translations = {
   "Your browser could not save the language preference.":
     "Je browser kon je taalkeuze niet opslaan.",
   "Your browser could not save the theme preference.": "Je browser kon je themakeuze niet opslaan.",
-  "Could not copy the link. Copy it from the address bar.":
-    "Kopiëren is mislukt. Kopieer de link uit de adresbalk.",
+  "Could not copy automatically. Select the link below and copy it.":
+    "Automatisch kopiëren is mislukt. Selecteer de link hieronder en kopieer deze.",
+  "Link to copy": "Link om te kopiëren",
 } as const;
 export type Text = keyof typeof translations;
 type Language = "en" | "nl";
 const errorTranslations: Record<string, string> = {
-  "YouTube player is not configured.": "De YouTube-speler is niet ingesteld.",
-  "YouTube player must use a separate origin.":
-    "De YouTube-speler moet een apart webadres gebruiken.",
+  "Spotify credentials are not configured.": "De Spotify API-gegevens zijn niet ingesteld.",
+  "Spotify authentication failed. Check the configured client ID and secret.":
+    "Aanmelden bij Spotify is mislukt. Controleer de ingestelde client-ID en het clientgeheim.",
+  "Spotify is rate limited. Please wait and try again.":
+    "Spotify heeft te veel aanvragen ontvangen. Wacht even en probeer het opnieuw.",
+  "Spotify denied access to this playlist. Make it public and check your app's playlist permissions.":
+    "Spotify heeft toegang tot deze afspeellijst geweigerd. Maak deze openbaar en controleer de afspeellijstrechten van je app.",
+  "Spotify playlist was not found. Check the URL and make it public.":
+    "De Spotify-afspeellijst is niet gevonden. Controleer de URL en maak deze openbaar.",
+  "Spotify returned an invalid access token.":
+    "Spotify heeft een ongeldig toegangstoken teruggegeven.",
+  "Spotify returned invalid playlist data.":
+    "Spotify heeft ongeldige afspeellijstgegevens teruggegeven.",
+  "Spotify playlists must contain at most 150 songs.":
+    "Een Spotify-afspeellijst mag maximaal 150 nummers bevatten.",
+  "Spotify playlists must contain at least one song.":
+    "Een Spotify-afspeellijst moet minstens één nummer bevatten.",
+  "Spotify playlists must contain songs only, without missing tracks, local files or podcasts.":
+    "Spotify-afspeellijsten mogen alleen nummers bevatten, zonder ontbrekende nummers, lokale bestanden of podcasts.",
+  "Spotify song titles and artists must fit within 160 characters.":
+    "Spotify-titels en artiesten moeten samen binnen 160 tekens passen.",
+  "Spotify playlists must contain unique songs. Remove duplicate tracks or matching titles and artists.":
+    "Spotify-afspeellijsten moeten unieke nummers bevatten. Verwijder dubbele nummers of gelijke titels en artiesten.",
+  "The Spotify playlist changed during import. Please import it again.":
+    "De Spotify-afspeellijst is tijdens het importeren gewijzigd. Importeer deze opnieuw.",
+  "A Spotify playlist with matching songs is required.":
+    "Een Spotify-afspeellijst met overeenkomende nummers is vereist.",
   "Invalid winning patterns for this card size.":
     "Ongeldige winnende patronen voor dit kaartformaat.",
   "Game not found or expired.": "Spel niet gevonden of verlopen.",
@@ -213,6 +244,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       if (language === "en") return message;
       const count = /^At least (\d+) different options are required\.$/.exec(message)?.[1];
       if (count) return `Minstens ${count} unieke opties`;
+      const spotifyStatus = /^Spotify playlist import failed \((\d+)\)\.$/.exec(message)?.[1];
+      if (spotifyStatus) return `Spotify-afspeellijst importeren mislukt (${spotifyStatus}).`;
       return errorTranslations[message] ?? message;
     },
     [language],

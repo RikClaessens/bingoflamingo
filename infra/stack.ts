@@ -38,6 +38,8 @@ export class BingoStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
     const keyParameter = `/bingoflamingo/${props.stage}/youtube-api-key`;
+    const spotifyClientId = `/bingoflamingo/${props.stage}/spotify-client-id`;
+    const spotifyClientSecret = `/bingoflamingo/${props.stage}/spotify-client-secret`;
     const backend = new NodejsFunction(this, "Backend", {
       entry: resolve("backend/handler.ts"),
       handler: "handler",
@@ -49,6 +51,8 @@ export class BingoStack extends Stack {
         TABLE_NAME: table.tableName,
         FEEDBACK_EMAIL: "hello@huskey.nl",
         YOUTUBE_KEY_PARAMETER: keyParameter,
+        SPOTIFY_CLIENT_ID_PARAMETER: spotifyClientId,
+        SPOTIFY_CLIENT_SECRET_PARAMETER: spotifyClientSecret,
       },
       bundling: { minify: true, sourceMap: true, externalModules: [], forceDockerBundling: false },
       logGroup: new logs.LogGroup(this, "Logs", {
@@ -62,6 +66,8 @@ export class BingoStack extends Stack {
         actions: ["ssm:GetParameter"],
         resources: [
           `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${keyParameter}`,
+          `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${spotifyClientId}`,
+          `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${spotifyClientSecret}`,
         ],
       }),
     );
@@ -89,6 +95,11 @@ export class BingoStack extends Stack {
       methods: [api.HttpMethod.POST],
       integration: new HttpLambdaIntegration("Youtube", backend),
     });
+    const spotify = http.addRoutes({
+      path: "/api/spotify",
+      methods: [api.HttpMethod.POST],
+      integration: new HttpLambdaIntegration("Spotify", backend),
+    });
     http.addRoutes({
       path: "/api/{proxy+}",
       methods: [api.HttpMethod.ANY],
@@ -96,12 +107,13 @@ export class BingoStack extends Stack {
     });
     const stage = http.defaultStage?.node.defaultChild;
     if (stage instanceof api.CfnStage) {
-      stage.node.addDependency(...create, ...feedback, ...youtube);
+      stage.node.addDependency(...create, ...feedback, ...youtube, ...spotify);
       stage.defaultRouteSettings = { throttlingBurstLimit: 200, throttlingRateLimit: 100 };
       stage.routeSettings = {
         "POST /api/games": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
         "POST /api/feedback": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
         "POST /api/youtube": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
+        "POST /api/spotify": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
       };
     }
     const rewrite = new cloudfront.Function(this, "SpaRouting", {
@@ -110,39 +122,6 @@ export class BingoStack extends Stack {
         `function handler(event) { var r = event.request; if (r.uri.indexOf('/api/') !== 0 && r.uri.lastIndexOf('.') < r.uri.lastIndexOf('/')) r.uri = '/_shell.html'; return r; }`,
       ),
     });
-    const playerBucket = new s3.Bucket(this, "Player", {
-      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
-      enforceSSL: true,
-      encryption: s3.BucketEncryption.S3_MANAGED,
-      removalPolicy: RemovalPolicy.RETAIN,
-    });
-    const playerHeaders = new cloudfront.ResponseHeadersPolicy(this, "PlayerHeaders", {
-      securityHeadersBehavior: {
-        contentTypeOptions: { override: true },
-        referrerPolicy: {
-          referrerPolicy: cloudfront.HeadersReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN,
-          override: true,
-        },
-        contentSecurityPolicy: {
-          contentSecurityPolicy:
-            "default-src 'none'; script-src 'unsafe-inline' https://www.youtube.com https://s.ytimg.com; style-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; frame-ancestors https:; base-uri 'none'",
-          override: true,
-        },
-      },
-    });
-    const playerDistribution = new cloudfront.Distribution(this, "PlayerDistribution", {
-      defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(playerBucket),
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-        responseHeadersPolicy: playerHeaders,
-      },
-      priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
-    });
-    backend.addEnvironment(
-      "YOUTUBE_PLAYER_ORIGIN",
-      `https://${playerDistribution.distributionDomainName}`,
-    );
     const headers = new cloudfront.ResponseHeadersPolicy(this, "SecurityHeaders", {
       securityHeadersBehavior: {
         contentTypeOptions: { override: true },
@@ -157,7 +136,8 @@ export class BingoStack extends Stack {
           override: true,
         },
         contentSecurityPolicy: {
-          contentSecurityPolicy: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'self' https://${playerDistribution.distributionDomainName}; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+          contentSecurityPolicy:
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
           override: true,
         },
       },
@@ -206,13 +186,6 @@ export class BingoStack extends Stack {
       sources: [deployment.Source.asset(resolve("dist/client"))],
       destinationBucket: bucket,
       distribution,
-      distributionPaths: ["/*"],
-    });
-    new deployment.BucketDeployment(this, "DeployPlayer", {
-      sources: [deployment.Source.asset(resolve("public/player"))],
-      destinationBucket: playerBucket,
-      destinationKeyPrefix: "player",
-      distribution: playerDistribution,
       distributionPaths: ["/*"],
     });
     new CfnOutput(this, "Url", { value: `https://${distribution.distributionDomainName}` });
