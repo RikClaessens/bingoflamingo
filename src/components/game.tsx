@@ -262,14 +262,14 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
             )}
             <span
               className={markEffect?.option === option ? "square-label-pop" : undefined}
-              key={markEffect?.option === option ? markEffect.id : "label"}
+              key={markEffect?.option === option ? `label-${markEffect.id}` : "label"}
             >
               {game.options[option]}
             </span>
             {markEffect?.option === option && (
               <span
                 className="square-mark-effect"
-                key={markEffect.id}
+                key={`mark-${markEffect.id}`}
                 aria-hidden="true"
                 onAnimationEnd={(event) => {
                   if (event.target === event.currentTarget) setMarkEffect(null);
@@ -277,7 +277,11 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
               />
             )}
             {celebration?.options.includes(option) && (
-              <span className="square-celebration" key={celebration.id} aria-hidden="true" />
+              <span
+                className="square-celebration"
+                key={`celebration-${celebration.id}`}
+                aria-hidden="true"
+              />
             )}
           </button>
         ))}
