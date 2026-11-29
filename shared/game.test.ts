@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cardOptions, createGameSchema, minimumOptions, numberOptions, winningRules } from "./game";
 
 describe("bingo cards", () => {
-  const game = { id: "party", size: 4, options: numberOptions(4) };
+  const game = { id: "party", size: 4 as const, options: numberOptions(4) };
 
   it("generates stable, distinct cards with no repeated option", () => {
     const card = cardOptions(game, 1);

@@ -1,0 +1,138 @@
+import { createHash } from "node:crypto";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import type { APIGatewayProxyEventV2 } from "aws-lambda";
+import { numberOptions, type Game } from "../shared/game";
+
+const mocks = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock("@aws-sdk/lib-dynamodb", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@aws-sdk/lib-dynamodb")>();
+  return { ...actual, DynamoDBDocumentClient: { from: () => ({ send: mocks.send }) } };
+});
+
+const id = "fab48b67-dab2-485f-9f22-d5dc32566a67";
+const token = "secret-organizer-token";
+const game: Game = {
+  id,
+  title: "Party",
+  type: "numbers",
+  size: 4,
+  options: numberOptions(4),
+  rules: ["row"],
+  names: [],
+  draws: [1],
+  version: 3,
+  createdAt: "2026-01-01T00:00:00Z",
+};
+const item = {
+  pk: `GAME#${id}`,
+  sk: "META",
+  game,
+  tokenHash: createHash("sha256").update(token).digest("hex"),
+  expiresAt: Math.floor(Date.now() / 1000) + 3600,
+};
+let handler: typeof import("./handler").handler;
+function event(
+  method: string,
+  path: string,
+  body?: unknown,
+  organizer?: string,
+): APIGatewayProxyEventV2 {
+  return {
+    version: "2.0",
+    routeKey: "$default",
+    rawPath: `/api${path}`,
+    rawQueryString: "",
+    headers: organizer ? { "x-organizer-token": organizer } : {},
+    requestContext: {
+      accountId: "test",
+      apiId: "test",
+      domainName: "test",
+      domainPrefix: "test",
+      http: { method, path, protocol: "HTTP/1.1", sourceIp: "test", userAgent: "test" },
+      requestId: "test",
+      routeKey: "$default",
+      stage: "$default",
+      time: "",
+      timeEpoch: 0,
+    },
+    isBase64Encoded: false,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  };
+}
+beforeAll(async () => {
+  vi.stubEnv("TABLE_NAME", "test");
+  ({ handler } = await import("./handler"));
+});
+beforeEach(() => {
+  mocks.send.mockReset();
+  mocks.send.mockImplementation((command: unknown) => {
+    if (command instanceof GetCommand) return Promise.resolve({ Item: item });
+    if (command instanceof QueryCommand) return Promise.resolve({ Items: [] });
+    return Promise.resolve({});
+  });
+});
+describe("game API", () => {
+  it("creates a game without storing or exposing its organizer token in the game", async () => {
+    const result = await handler(
+      event("POST", "/games", {
+        title: "Party",
+        type: "numbers",
+        size: 4,
+        options: [],
+        rules: ["row"],
+        names: [],
+      }),
+    );
+    expect(result.statusCode).toBe(201);
+    const payload = JSON.parse(result.body ?? "{}");
+    const put = mocks.send.mock.calls.find(
+      ([command]) => command instanceof PutCommand,
+    )?.[0] as PutCommand;
+    expect(put.input.Item?.tokenHash).toBe(
+      createHash("sha256").update(payload.token).digest("hex"),
+    );
+    expect(JSON.stringify(put.input.Item)).not.toContain(payload.token);
+    expect(payload.game).not.toHaveProperty("tokenHash");
+  });
+  it("requires the secret for presence and draw changes", async () => {
+    expect((await handler(event("GET", `/games/${id}/presence`))).statusCode).toBe(403);
+    expect(
+      (
+        await handler(
+          event("PATCH", `/games/${id}/draws`, { version: 3, option: 2, drawn: true }, "wrong"),
+        )
+      ).statusCode,
+    ).toBe(403);
+    expect(mocks.send.mock.calls.some(([command]) => command instanceof UpdateCommand)).toBe(false);
+  });
+  it("uses a version condition and reports concurrent edits", async () => {
+    mocks.send.mockImplementation((command: unknown) => {
+      if (command instanceof GetCommand) return Promise.resolve({ Item: item });
+      if (command instanceof UpdateCommand)
+        return Promise.reject(
+          Object.assign(new Error("conflict"), { name: "ConditionalCheckFailedException" }),
+        );
+      return Promise.resolve({});
+    });
+    const result = await handler(
+      event("PATCH", `/games/${id}/draws`, { version: 2, option: 2, drawn: true }, token),
+    );
+    expect(result.statusCode).toBe(409);
+    const update = mocks.send.mock.calls.find(
+      ([command]) => command instanceof UpdateCommand,
+    )?.[0] as UpdateCommand;
+    expect(update.input.ConditionExpression).toBe("game.version = :version");
+    expect(update.input.ExpressionAttributeValues?.[":version"]).toBe(2);
+  });
+  it("records heartbeats and extends the game's retention", async () => {
+    const result = await handler(event("POST", `/games/${id}/heartbeat`, { card: 2 }));
+    expect(result.statusCode).toBe(200);
+    const put = mocks.send.mock.calls.find(
+      ([command]) => command instanceof PutCommand,
+    )?.[0] as PutCommand;
+    expect(put.input.Item?.sk).toBe("CARD#2");
+    expect(put.input.Item?.expiresAt - put.input.Item?.seenAt).toBe(60);
+    expect(mocks.send.mock.calls.some(([command]) => command instanceof UpdateCommand)).toBe(true);
+  });
+});

@@ -1,0 +1,262 @@
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  UpdateCommand,
+} from "@aws-sdk/lib-dynamodb";
+import { SESv2Client, SendEmailCommand } from "@aws-sdk/client-sesv2";
+import { SSMClient, GetParameterCommand } from "@aws-sdk/client-ssm";
+import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import { z } from "zod";
+import { createGameSchema, numberOptions, type Game } from "../shared/game.ts";
+
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const ses = new SESv2Client({});
+const ssm = new SSMClient({});
+const table = process.env.TABLE_NAME;
+if (!table) throw new Error("TABLE_NAME is required.");
+const gameId = z.string().uuid();
+const cardNumber = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+const expires = () => Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60;
+const json = (statusCode: number, body: unknown): APIGatewayProxyStructuredResultV2 => ({
+  statusCode,
+  headers: { "content-type": "application/json", "cache-control": "no-store" },
+  body: JSON.stringify(body),
+});
+
+type StoredGame = { pk: string; sk: string; tokenHash: string; expiresAt: number; game: Game };
+async function getGame(id: string): Promise<StoredGame | undefined> {
+  const result = await db.send(
+    new GetCommand({
+      TableName: table,
+      Key: { pk: `GAME#${id}`, sk: "META" },
+      ConsistentRead: true,
+    }),
+  );
+  const item = result.Item as StoredGame | undefined;
+  return item && item.expiresAt > Date.now() / 1000 ? item : undefined;
+}
+
+function authorized(item: StoredGame, event: APIGatewayProxyEventV2): boolean {
+  const token = event.headers["x-organizer-token"];
+  if (!token || token.length > 200) return false;
+  return timingSafeEqual(Buffer.from(item.tokenHash, "hex"), Buffer.from(digest(token), "hex"));
+}
+
+async function youtubePlaylist(id: string) {
+  const parameter = process.env.YOUTUBE_KEY_PARAMETER;
+  if (!parameter) throw new Error("YouTube import is not configured.");
+  const result = await ssm.send(new GetParameterCommand({ Name: parameter, WithDecryption: true }));
+  const key = result.Parameter?.Value;
+  if (!key) throw new Error("YouTube API key is not configured.");
+  const entries: { title: string; videoId: string }[] = [];
+  let pageToken: string | undefined;
+  let pages = 0;
+  do {
+    if (++pages > 3) throw new Error("Playlists must contain at most 150 videos.");
+    const url = new URL("https://www.googleapis.com/youtube/v3/playlistItems");
+    url.search = new URLSearchParams({
+      part: "snippet,contentDetails",
+      playlistId: id,
+      maxResults: "50",
+      key,
+      ...(pageToken ? { pageToken } : {}),
+    }).toString();
+    const response = await fetch(url);
+    if (!response.ok)
+      throw new Error(
+        `YouTube playlist import failed (${response.status}). Check that the playlist is public.`,
+      );
+    const parsed = z
+      .object({
+        nextPageToken: z.string().optional(),
+        items: z.array(
+          z.object({
+            snippet: z.object({ title: z.string() }),
+            contentDetails: z.object({ videoId: z.string() }),
+          }),
+        ),
+      })
+      .parse(await response.json());
+    for (const entry of parsed.items) {
+      if (entry.snippet.title !== "Private video" && entry.snippet.title !== "Deleted video") {
+        entries.push({ title: entry.snippet.title, videoId: entry.contentDetails.videoId });
+      }
+    }
+    pageToken = parsed.nextPageToken;
+    if (entries.length > 150)
+      throw new Error("Playlists must contain at most 150 available videos.");
+  } while (pageToken);
+  return entries;
+}
+
+export async function handler(
+  event: APIGatewayProxyEventV2,
+): Promise<APIGatewayProxyStructuredResultV2> {
+  const method = event.requestContext.http.method;
+  const path = event.rawPath.replace(/^\/api/, "");
+  try {
+    const body: unknown = event.body ? JSON.parse(event.body) : {};
+    if (method === "POST" && path === "/games") {
+      const input = createGameSchema.parse(body);
+      const id = randomUUID();
+      const token = randomBytes(32).toString("base64url");
+      const game: Game = {
+        ...input,
+        id,
+        options: input.type === "numbers" ? numberOptions(input.size) : input.options,
+        draws: [],
+        version: 0,
+        createdAt: new Date().toISOString(),
+      };
+      await db.send(
+        new PutCommand({
+          TableName: table,
+          Item: {
+            pk: `GAME#${id}`,
+            sk: "META",
+            tokenHash: digest(token),
+            expiresAt: expires(),
+            game,
+          },
+          ConditionExpression: "attribute_not_exists(pk)",
+        }),
+      );
+      return json(201, { game, token });
+    }
+    if (method === "POST" && path === "/youtube") {
+      const input = z
+        .object({
+          playlistId: z
+            .string()
+            .regex(/^[A-Za-z0-9_-]+$/)
+            .max(100),
+        })
+        .parse(body);
+      return json(200, { entries: await youtubePlaylist(input.playlistId) });
+    }
+    if (method === "POST" && path === "/feedback") {
+      const input = z
+        .object({
+          message: z.string().trim().min(1).max(5000),
+          name: z.string().trim().max(100).optional(),
+          email: z.union([z.email(), z.literal("")]).optional(),
+          website: z.string().max(0).optional(),
+        })
+        .parse(body);
+      const address = process.env.FEEDBACK_EMAIL;
+      if (!address) throw new Error("Feedback is not configured.");
+      await ses.send(
+        new SendEmailCommand({
+          FromEmailAddress: `BingoFlamingo <${address}>`,
+          Destination: { ToAddresses: [address] },
+          ReplyToAddresses: input.email ? [input.email] : undefined,
+          Content: {
+            Simple: {
+              Subject: {
+                Data: `BingoFlamingo feedback${input.name ? ` from ${input.name.replace(/[\r\n]/g, " ")}` : ""}`,
+              },
+              Body: {
+                Text: {
+                  Data: `Name: ${input.name || "(not given)"}\nEmail: ${input.email || "(not given)"}\n\n${input.message}`,
+                },
+              },
+            },
+          },
+        }),
+      );
+      return json(200, { ok: true });
+    }
+    const match = path.match(/^\/games\/([0-9a-f-]+)(?:\/(heartbeat|presence|draws))?$/);
+    if (!match || !gameId.safeParse(match[1]).success) return json(404, { error: "Not found." });
+    const item = await getGame(match[1]);
+    if (!item) return json(404, { error: "Game not found or expired." });
+    const { game } = item;
+    if (method === "GET" && !match[2]) return json(200, game);
+    if (method === "POST" && match[2] === "heartbeat") {
+      const { card } = z.object({ card: cardNumber }).parse(body);
+      const now = Math.floor(Date.now() / 1000);
+      await Promise.all([
+        db.send(
+          new PutCommand({
+            TableName: table,
+            Item: { pk: item.pk, sk: `CARD#${card}`, card, seenAt: now, expiresAt: now + 60 },
+          }),
+        ),
+        db.send(
+          new UpdateCommand({
+            TableName: table,
+            Key: { pk: item.pk, sk: "META" },
+            UpdateExpression: "SET expiresAt = :expires",
+            ConditionExpression: "attribute_exists(pk)",
+            ExpressionAttributeValues: { ":expires": expires() },
+          }),
+        ),
+      ]);
+      return json(200, { ok: true });
+    }
+    if (!authorized(item, event)) return json(403, { error: "Organizer link required." });
+    if (method === "GET" && match[2] === "presence") {
+      const cards: number[] = [];
+      let nextKey: Record<string, unknown> | undefined;
+      do {
+        const result = await db.send(
+          new QueryCommand({
+            TableName: table,
+            KeyConditionExpression: "pk = :pk AND begins_with(sk, :prefix)",
+            ExpressionAttributeValues: { ":pk": item.pk, ":prefix": "CARD#" },
+            ConsistentRead: true,
+            ExclusiveStartKey: nextKey,
+          }),
+        );
+        cards.push(
+          ...(result.Items ?? [])
+            .filter((entry) => entry.seenAt >= Math.floor(Date.now() / 1000) - 25)
+            .map((entry) => entry.card),
+        );
+        nextKey = result.LastEvaluatedKey;
+      } while (nextKey);
+      return json(200, { cards });
+    }
+    if (method === "PATCH" && match[2] === "draws") {
+      const input = z
+        .object({
+          version: z.number().int().min(0),
+          option: z.number().int().min(0),
+          drawn: z.boolean(),
+        })
+        .parse(body);
+      if (input.option >= game.options.length) return json(400, { error: "Invalid option." });
+      const draws = input.drawn
+        ? [...game.draws.filter((entry) => entry !== input.option), input.option]
+        : game.draws.filter((entry) => entry !== input.option);
+      const next = { ...game, draws, version: game.version + 1 };
+      await db.send(
+        new UpdateCommand({
+          TableName: table,
+          Key: { pk: item.pk, sk: "META" },
+          UpdateExpression: "SET game = :game, expiresAt = :expires",
+          ConditionExpression: "game.version = :version",
+          ExpressionAttributeValues: {
+            ":game": next,
+            ":expires": expires(),
+            ":version": input.version,
+          },
+        }),
+      );
+      return json(200, next);
+    }
+    return json(404, { error: "Not found." });
+  } catch (error) {
+    if (error instanceof z.ZodError || error instanceof SyntaxError)
+      return json(400, { error: error.message });
+    if (error instanceof Error && error.name === "ConditionalCheckFailedException")
+      return json(409, { error: "The game changed. Refresh and try again." });
+    console.error("API request failed", error);
+    return json(500, { error: error instanceof Error ? error.message : "The request failed." });
+  }
+}
