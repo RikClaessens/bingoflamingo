@@ -23,6 +23,8 @@ pnpm synth
 
 Create a numbers, custom-options, or YouTube game. Cards are deterministic from the game ID and card number. The minimum option pool is 150% of the card's squares. The organizer can change winning patterns at any time without clearing draws. You can list player names when creating a game and share either the group page or each numbered card link. The group page and cards are public to anyone with their links, including the player names. The organizer is responsible for not assigning a card to multiple players.
 
+The organizer can reset a game for a new round. Reset clears draw history and player marks, while preserving the game, card layouts, names, links, and winning patterns. Active cards update on their next successful refresh (normally within 10 seconds); offline or background cards update when refreshed or reactivated. Old marks on a device are ignored after a reset.
+
 The secret fragment in the organizer URL is a capability: anyone with it can control the game. It is not sent to the server except in the organizer authorization header. Bookmark it; the browser also stores a local list of created games, but clearing browser data or losing the link removes access. There is no account-based recovery. Player marks are stored only on their own device, and a shared card may be opened by anyone with its link.
 
 Completing a row, column, or card with personal marks triggers a small celebration, not an official win announcement. Animations respect the device's reduced-motion preference.

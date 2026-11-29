@@ -141,6 +141,7 @@ export async function handler(
         options: input.type === "numbers" ? numberOptions(input.size) : input.options,
         draws: [],
         version: 0,
+        round: 0,
         createdAt: new Date().toISOString(),
       };
       await send(
@@ -202,7 +203,9 @@ export async function handler(
       );
       return json(200, { ok: true });
     }
-    const match = path.match(/^\/games\/([0-9a-f-]+)(?:\/(heartbeat|presence|draws|rules))?$/);
+    const match = path.match(
+      /^\/games\/([0-9a-f-]+)(?:\/(heartbeat|presence|draws|rules|reset))?$/,
+    );
     if (!match || !gameId.safeParse(match[1]).success) return json(404, { error: "Not found." });
     const item = await getGame(match[1]);
     if (!item) return json(404, { error: "Game not found or expired." });
@@ -253,7 +256,10 @@ export async function handler(
       } while (nextKey);
       return json(200, { cards });
     }
-    if (method === "PATCH" && (match[2] === "draws" || match[2] === "rules")) {
+    if (
+      method === "PATCH" &&
+      (match[2] === "draws" || match[2] === "rules" || match[2] === "reset")
+    ) {
       const { version } = z.object({ version: z.number().int().min(0) }).parse(body);
       let next: Game;
       if (match[2] === "draws") {
@@ -263,12 +269,14 @@ export async function handler(
           ? [...game.draws.filter((entry) => entry !== input.option), input.option]
           : game.draws.filter((entry) => entry !== input.option);
         next = { ...game, draws, version: game.version + 1 };
-      } else {
+      } else if (match[2] === "rules") {
         const input = z.object({ rules: z.array(winRuleSchema).min(1).max(4) }).parse(body);
         if (new Set(input.rules).size !== input.rules.length) {
           return json(400, { error: "Winning patterns must be unique." });
         }
         next = { ...game, rules: input.rules, version: game.version + 1 };
+      } else {
+        next = { ...game, draws: [], round: (game.round ?? 0) + 1, version: game.version + 1 };
       }
       await send(
         new UpdateCommand({

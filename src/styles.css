@@ -135,6 +135,19 @@ main {
   border-radius: 0.8rem;
   background: var(--surface);
   color: var(--text);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+.menu-trigger svg {
+  transition: transform 0.25s ease;
+}
+.menu-trigger[data-state="open"] {
+  background: var(--background);
+  border-color: var(--pink);
+}
+.menu-trigger[data-state="open"] svg {
+  transform: rotate(90deg);
 }
 .dropdown-content {
   z-index: 40;
@@ -145,6 +158,13 @@ main {
   background: var(--surface);
   box-shadow: var(--shadow);
   color: var(--text);
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+.dropdown-content[data-state="open"] {
+  animation: menu-open 0.2s ease-out;
+}
+.dropdown-content[data-state="closed"] {
+  animation: menu-close 0.15s ease-in;
 }
 .dropdown-label {
   padding: 0.5rem 0.6rem 0.3rem;
@@ -161,6 +181,7 @@ main {
   font-size: 0.9rem;
   cursor: pointer;
   outline: none;
+  transition: background 0.15s ease;
 }
 .dropdown-item[data-highlighted] {
   background: var(--background);
@@ -351,6 +372,9 @@ legend {
   color: #882343;
   border-color: var(--pink);
 }
+.draw-option.selected {
+  animation: option-select 0.3s ease-out;
+}
 .choice input {
   accent-color: var(--pink);
 }
@@ -467,14 +491,75 @@ legend {
   list-style: none;
 }
 .online-list li,
-.player-list li,
-.player-list a {
+.player-list li {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.7rem;
   padding: 0.7rem 0;
   border-bottom: 1px solid var(--line);
+}
+.player-picker-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.player-picker-heading p {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.player-picker-icon,
+.player-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 1rem;
+  background: #ffe4ed;
+  color: #a42650;
+}
+.player-choices {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.player-choices a {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--background);
+  transition:
+    border-color 0.2s ease,
+    transform 0.2s ease;
+}
+.player-choices a:hover {
+  border-color: var(--pink);
+  transform: translateX(3px);
+}
+.player-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.75rem;
+  font-weight: 800;
+}
+.player-choice-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 800;
+}
+.player-card-number {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 700;
 }
 .online-list strong {
   font-size: 0.8rem;
@@ -547,6 +632,20 @@ legend {
   top: 0.25rem;
   right: 0.25rem;
   animation: mark-appear 0.25s ease-out;
+}
+.square-label-pop {
+  display: inline-block;
+  max-width: 100%;
+  animation: square-pop 0.4s ease-out;
+}
+.square-mark-effect {
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: square-flash 0.4s ease-out;
 }
 .square-number .square-check {
   width: 12px;
@@ -635,6 +734,11 @@ footer span {
   padding: 1.5rem;
   box-shadow: var(--shadow);
 }
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
 .dialog-head {
   display: flex;
   gap: 1rem;
@@ -668,76 +772,116 @@ footer span {
   50% {
     transform: translateY(-10px) rotate(2deg);
   }
-  @keyframes badge-wiggle {
-    0%,
-    85%,
-    100% {
-      transform: rotate(0);
-    }
-    89% {
-      transform: rotate(-12deg) scale(1.08);
-    }
-    94% {
-      transform: rotate(10deg) scale(1.08);
-    }
+}
+@keyframes badge-wiggle {
+  0%,
+  85%,
+  100% {
+    transform: rotate(0);
   }
-  @keyframes sparkle {
-    0%,
-    80%,
-    100% {
-      opacity: 0;
-      transform: scale(0.5);
-    }
-    90% {
-      opacity: 1;
-      transform: scale(1);
-    }
+  89% {
+    transform: rotate(-12deg) scale(1.08);
   }
-  @keyframes draw-reveal {
-    0% {
-      opacity: 0;
-      transform: translateY(8px) scale(0.92);
-    }
-    65% {
-      transform: translateY(-2px) scale(1.03);
-    }
-    100% {
-      opacity: 1;
-      transform: translateY(0) scale(1);
-    }
+  94% {
+    transform: rotate(10deg) scale(1.08);
   }
-  @keyframes mark-appear {
-    from {
-      opacity: 0;
-      transform: scale(0.6);
-    }
-    to {
-      opacity: 1;
-      transform: scale(1);
-    }
+}
+@keyframes sparkle {
+  0%,
+  80%,
+  100% {
+    opacity: 0;
+    transform: scale(0.5);
   }
-  @keyframes celebrate-square {
-    0% {
-      opacity: 0;
-      transform: scale(0.94);
-    }
-    25% {
-      opacity: 1;
-      transform: scale(1.03);
-      box-shadow: 0 0 12px rgb(255 200 87 / 60%);
-    }
-    100% {
-      opacity: 0;
-      transform: scale(1);
-    }
+  90% {
+    opacity: 1;
+    transform: scale(1);
   }
-  @keyframes celebrate-sparkle {
-    from {
-      transform: translateY(4px) scale(0.5);
-    }
-    to {
-      transform: translateY(-6px) scale(1.1);
-    }
+}
+@keyframes draw-reveal {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  65% {
+    transform: translateY(-2px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes mark-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes celebrate-square {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.03);
+    box-shadow: 0 0 12px rgb(255 200 87 / 60%);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+@keyframes celebrate-sparkle {
+  from {
+    transform: translateY(4px) scale(0.5);
+  }
+  to {
+    transform: translateY(-6px) scale(1.1);
+  }
+}
+@keyframes menu-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes menu-close {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes option-select {
+  50% {
+    transform: scale(1.05);
+  }
+}
+@keyframes square-pop {
+  50% {
+    transform: scale(1.12);
+  }
+}
+@keyframes square-flash {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
   }
 }
 @media (max-width: 700px) {

@@ -42,6 +42,12 @@ export const api = {
       headers: { "x-organizer-token": token },
       body: body({ version: game.version, rules }),
     }),
+  reset: (game: Game, token: string) =>
+    request<Game>(`/games/${game.id}/reset`, {
+      method: "PATCH",
+      headers: { "x-organizer-token": token },
+      body: body({ version: game.version }),
+    }),
   youtube: (playlistId: string) =>
     request<{ entries: { title: string; videoId: string }[] }>("/youtube", {
       method: "POST",

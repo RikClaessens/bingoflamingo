@@ -167,6 +167,35 @@ describe("game API", () => {
         .statusCode,
     ).toBe(403);
   });
+  it("resets draws and advances the round with an authorized conditional write", async () => {
+    const denied = await handler(event("PATCH", `/games/${id}/reset`, { version: 3 }));
+    expect(denied.statusCode).toBe(403);
+    expect(mocks.send.mock.calls.some(([command]) => command instanceof UpdateCommand)).toBe(false);
+    const result = await handler(event("PATCH", `/games/${id}/reset`, { version: 3 }, token));
+    expect(result.statusCode).toBe(200);
+    expect(JSON.parse(result.body ?? "{}")).toEqual({
+      ...game,
+      draws: [],
+      version: 4,
+      round: 1,
+    });
+    const update = mocks.send.mock.calls.find(
+      ([command]) => command instanceof UpdateCommand,
+    )?.[0] as UpdateCommand;
+    expect(update.input.ConditionExpression).toBe("game.version = :version");
+    expect(update.input.ExpressionAttributeValues?.[":version"]).toBe(3);
+    mocks.send.mockImplementation((command: unknown) => {
+      if (command instanceof GetCommand) return Promise.resolve({ Item: item });
+      if (command instanceof UpdateCommand)
+        return Promise.reject(
+          Object.assign(new Error("conflict"), { name: "ConditionalCheckFailedException" }),
+        );
+      return Promise.resolve({});
+    });
+    expect(
+      (await handler(event("PATCH", `/games/${id}/reset`, { version: 2 }, token))).statusCode,
+    ).toBe(409);
+  });
   it("reports when YouTube credentials have not been configured", async () => {
     mocks.ssmSend.mockRejectedValue(
       Object.assign(new Error("missing"), { name: "ParameterNotFound" }),

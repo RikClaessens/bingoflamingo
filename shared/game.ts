@@ -58,6 +58,7 @@ export type Game = Omit<CreateGame, "options"> & {
   options: string[];
   draws: number[];
   version: number;
+  round?: number;
   createdAt: string;
 };
 

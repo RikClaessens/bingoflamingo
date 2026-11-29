@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Copy, Shuffle, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Copy, RotateCcw, Shuffle, Users } from "lucide-react";
+import { Dialog } from "radix-ui";
 import { cardOptions, winningRules, type Game, type WinRule } from "../../shared/game";
 import { api } from "../lib/api";
 import { cardCelebration } from "../lib/card-celebration";
+import { cardMarksKey, readCardMarks } from "../lib/card-marks";
 import { useLanguage, type Text } from "../lib/language";
 import { saveGame } from "./home";
 
@@ -89,17 +91,28 @@ export function Players({ id }: { id: string }) {
   return (
     <div className="container narrow">
       <Header game={game} />
-      <div className="panel stack">
-        <h2>{t("Choose your name")}</h2>
+      <div className="panel stack player-picker">
+        <div className="player-picker-heading">
+          <span className="player-picker-icon">
+            <Users size={24} aria-hidden="true" />
+          </span>
+          <div>
+            <h2>{t("Choose your name")}</h2>
+            <p>{t("Find your name and tap to open your card.")}</p>
+          </div>
+        </div>
         {game.names.length === 0 ? (
           <p>{t("This game has no named players yet.")}</p>
         ) : (
-          <ul className="player-list">
+          <ul className="player-choices">
             {game.names.map((name, index) => (
               <li key={index}>
                 <a href={`/${id}/cards/${index + 1}`}>
-                  <span>{name}</span>
-                  <span>
+                  <span className="player-avatar" aria-hidden="true">
+                    {Array.from(name)[0]?.toLocaleUpperCase()}
+                  </span>
+                  <span className="player-choice-name">{name}</span>
+                  <span className="player-card-number">
                     {t("Card")} {index + 1} →
                   </span>
                 </a>
@@ -107,8 +120,8 @@ export function Players({ id }: { id: string }) {
             ))}
           </ul>
         )}
-        <a href={`/${id}`} className="back">
-          {t("Enter a card number")}
+        <a href={`/${id}`} className="secondary">
+          {t("Enter a card number")} <ArrowRight size={16} aria-hidden="true" />
         </a>
       </div>
     </div>
@@ -142,18 +155,24 @@ export function Card({ id, number }: { id: string; number: string }) {
   }, [id, card, valid, errorMessage]);
   if (!valid) return <div className="container error">{t("Invalid card number.")}</div>;
   if (!query.data) return <Loading error={query.error} />;
-  return <CardContent game={query.data} number={card} status={status} key={`${id}:${card}`} />;
+  return (
+    <CardContent
+      game={query.data}
+      number={card}
+      status={status}
+      key={`${id}:${card}:${query.data.round ?? 0}`}
+    />
+  );
 }
 
 function CardContent({ game, number, status }: { game: Game; number: number; status: string }) {
   const { t } = useLanguage();
-  const key = `bingoflamingo.marks.${game.id}.${number}`;
+  const round = game.round ?? 0;
+  const key = cardMarksKey(game.id, number, round);
   const [initial] = useState(() => {
     try {
-      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
-      if (!Array.isArray(saved)) throw new Error("Invalid marks");
       return {
-        marks: saved.filter((item): item is number => Number.isInteger(item)),
+        marks: readCardMarks(localStorage.getItem(key), round),
         failed: false,
       };
     } catch {
@@ -161,6 +180,7 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
     }
   });
   const [marks, setMarks] = useState<number[]>(initial.marks);
+  const [markEffect, setMarkEffect] = useState<{ option: number; id: number } | null>(null);
   const [error, setError] = useState(
     initial.failed ? t("Your browser could not save your marks.") : "",
   );
@@ -178,15 +198,17 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
     const next = removing ? marks.filter((item) => item !== option) : [...marks, option];
     setMarks(next);
     if (removing) {
+      setMarkEffect(null);
       if (celebration?.options.includes(option)) setCelebration(null);
     } else {
+      setMarkEffect((previous) => ({ option, id: (previous?.id ?? 0) + 1 }));
       const completed = cardCelebration(options, game.size, next, option);
       if (completed) {
         setCelebration((previous) => ({ ...completed, id: (previous?.id ?? 0) + 1 }));
       }
     }
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      localStorage.setItem(key, JSON.stringify({ round, marks: next }));
     } catch {
       setError(t("Your browser could not save your marks."));
     }
@@ -238,7 +260,22 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
             {marks.includes(option) && (
               <Check className="square-check" size={16} aria-hidden="true" />
             )}
-            <span>{game.options[option]}</span>
+            <span
+              className={markEffect?.option === option ? "square-label-pop" : undefined}
+              key={markEffect?.option === option ? markEffect.id : "label"}
+            >
+              {game.options[option]}
+            </span>
+            {markEffect?.option === option && (
+              <span
+                className="square-mark-effect"
+                key={markEffect.id}
+                aria-hidden="true"
+                onAnimationEnd={(event) => {
+                  if (event.target === event.currentTarget) setMarkEffect(null);
+                }}
+              />
+            )}
             {celebration?.options.includes(option) && (
               <span className="square-celebration" key={celebration.id} aria-hidden="true" />
             )}
@@ -256,6 +293,8 @@ export function Organizer({ id }: { id: string }) {
   const [token] = useState(() => decodeURIComponent(window.location.hash.slice(1)));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetError, setResetError] = useState("");
   const presence = useQuery({
     queryKey: ["presence", id, token],
     queryFn: () => api.presence(id, token),
@@ -291,6 +330,21 @@ export function Organizer({ id }: { id: string }) {
       client.setQueryData(["game", id], await api.rules(game, token, rules));
     } catch (failure) {
       setError(errorMessage(failure));
+      await client.invalidateQueries({ queryKey: ["game", id] });
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function resetGame() {
+    setBusy(true);
+    setResetError("");
+    try {
+      const updated = await api.reset(game, token);
+      await client.cancelQueries({ queryKey: ["game", id] });
+      client.setQueryData(["game", id], updated);
+      setResetOpen(false);
+    } catch (failure) {
+      setResetError(errorMessage(failure));
       await client.invalidateQueries({ queryKey: ["game", id] });
     } finally {
       setBusy(false);
@@ -386,6 +440,7 @@ export function Organizer({ id }: { id: string }) {
                   )}
                 </p>
                 <YoutubePlayer
+                  key={game.round ?? 0}
                   game={game}
                   onPlay={(index) => {
                     if (!game.draws.includes(index) && !busy) void draw(index, true);
@@ -419,6 +474,55 @@ export function Organizer({ id }: { id: string }) {
                 </button>
               ))}
             </div>
+            <Dialog.Root
+              open={resetOpen}
+              onOpenChange={(open) => {
+                if (!open) setResetError("");
+                setResetOpen(open);
+              }}
+            >
+              <Dialog.Trigger asChild>
+                <button className="secondary" type="button" disabled={busy || !token}>
+                  <RotateCcw size={17} aria-hidden="true" /> {t("Reset game")}
+                </button>
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="dialog-overlay" />
+                <Dialog.Content
+                  className="dialog stack"
+                  onEscapeKeyDown={(event) => {
+                    if (busy) event.preventDefault();
+                  }}
+                  onInteractOutside={(event) => {
+                    if (busy) event.preventDefault();
+                  }}
+                >
+                  <Dialog.Title asChild>
+                    <h2>{t("Reset game?")}</h2>
+                  </Dialog.Title>
+                  <Dialog.Description>
+                    {t(
+                      "This clears all draws and player marks for a fresh round. Cards, players, links and winning patterns stay the same. Player cards update on refresh or reconnection.",
+                    )}
+                  </Dialog.Description>
+                  {resetError && (
+                    <p className="error" role="alert">
+                      {resetError}
+                    </p>
+                  )}
+                  <div className="dialog-actions">
+                    <Dialog.Close asChild>
+                      <button className="secondary" type="button" disabled={busy}>
+                        {t("Cancel")}
+                      </button>
+                    </Dialog.Close>
+                    <button className="primary" type="button" disabled={busy} onClick={resetGame}>
+                      {t("Reset game")}
+                    </button>
+                  </div>
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
           </div>
         </section>
         <aside className="stack">
