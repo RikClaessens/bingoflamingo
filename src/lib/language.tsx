@@ -6,6 +6,13 @@ const translations = {
   "A little party in every card.": "Een feestje op iedere kaart.",
   "Create a game": "Maak een spel",
   "Your games": "Jouw spellen",
+  "Remove {title} from recent games": "Verwijder {title} uit recente spellen",
+  "Remove from recent games?": "Verwijderen uit recente spellen?",
+  "Remove from recent games": "Verwijder uit recente spellen",
+  "Remove {title} from this device? The game and shared links still work. Keep your organizer link bookmarked if you want to return.":
+    "{title} verwijderen van dit apparaat? Het spel en gedeelde links blijven werken. Bewaar je spelleiderlink als bladwijzer als je wilt terugkomen.",
+  "Your browser could not remove this game. Please try again.":
+    "Je browser kon dit spel niet verwijderen. Probeer het opnieuw.",
   "No games yet. Let the fun begin!": "Nog geen spellen. Laat het feest beginnen!",
   "Game name": "Naam van het spel",
   "Game type": "Soort bingo",

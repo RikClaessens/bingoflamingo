@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Music2 } from "lucide-react";
+import { ArrowRight, Music2, Trash2 } from "lucide-react";
+import { AlertDialog } from "radix-ui";
 import { createGameSchema, minimumOptions, type CreateGame } from "../../shared/game";
 import { api } from "../lib/api";
 import { useLanguage } from "../lib/language";
@@ -24,6 +25,72 @@ export function saveGame(game: Saved) {
   localStorage.setItem(
     key,
     JSON.stringify([game, ...savedGames().filter((saved) => saved.id !== game.id)]),
+  );
+}
+function RecentGame({ game, onRemove }: { game: Saved; onRemove: (id: string) => void }) {
+  const { t } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState("");
+  function remove() {
+    try {
+      onRemove(game.id);
+      setOpen(false);
+    } catch {
+      setError(t("Your browser could not remove this game. Please try again."));
+    }
+  }
+  return (
+    <div className="saved-game">
+      <a href={`/${game.id}/organize#${game.token}`}>
+        <span>{game.title}</span> <ArrowRight size={18} aria-hidden="true" />
+      </a>
+      <AlertDialog.Root
+        open={open}
+        onOpenChange={(value) => {
+          setError("");
+          setOpen(value);
+        }}
+      >
+        <AlertDialog.Trigger asChild>
+          <button
+            className="saved-remove"
+            type="button"
+            aria-label={t("Remove {title} from recent games", { title: game.title })}
+          >
+            <Trash2 size={17} aria-hidden="true" />
+          </button>
+        </AlertDialog.Trigger>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="dialog-overlay" />
+          <AlertDialog.Content className="dialog stack">
+            <AlertDialog.Title asChild>
+              <h2>{t("Remove from recent games?")}</h2>
+            </AlertDialog.Title>
+            <AlertDialog.Description>
+              {t(
+                "Remove {title} from this device? The game and shared links still work. Keep your organizer link bookmarked if you want to return.",
+                { title: game.title },
+              )}
+            </AlertDialog.Description>
+            {error && (
+              <p className="error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="dialog-actions">
+              <AlertDialog.Cancel asChild>
+                <button className="secondary" type="button">
+                  {t("Cancel")}
+                </button>
+              </AlertDialog.Cancel>
+              <button className="primary" type="button" onClick={remove}>
+                {t("Remove from recent games")}
+              </button>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
+    </div>
   );
 }
 function playlistId(input: string): string | undefined {
@@ -51,13 +118,18 @@ export function Home() {
   const [entries, setEntries] = useState<{ title: string; videoId: string }[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [saved] = useState(() => {
+  const [saved, setSaved] = useState(() => {
     try {
       return { games: savedGames(), failed: false };
     } catch {
       return { games: [], failed: true };
     }
   });
+  function removeRecent(id: string) {
+    const games = savedGames().filter((game) => game.id !== id);
+    localStorage.setItem(key, JSON.stringify(games));
+    setSaved({ games, failed: false });
+  }
   const lines = (text: string) =>
     text
       .split(/\r?\n/)
@@ -141,9 +213,7 @@ export function Home() {
             <h2>{t("Your games")}</h2>
             <div className="saved-list">
               {saved.games.map((game) => (
-                <a className="saved-game" key={game.id} href={`/${game.id}/organize#${game.token}`}>
-                  {game.title} <ArrowRight size={18} />
-                </a>
+                <RecentGame game={game} key={game.id} onRemove={removeRecent} />
               ))}
             </div>
           </section>

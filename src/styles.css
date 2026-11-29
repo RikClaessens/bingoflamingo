@@ -427,13 +427,44 @@ legend {
 .saved-game {
   display: flex;
   justify-content: space-between;
-  gap: 2rem;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 1rem;
-  padding: 1rem;
+  padding: 0.5rem;
   box-shadow: var(--shadow);
   font-weight: 700;
+}
+.saved-game a {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+  padding: 0.5rem;
+}
+.saved-game a span {
+  overflow-wrap: anywhere;
+}
+.saved-game svg {
+  flex: none;
+}
+.saved-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: var(--muted);
+  transition: background 0.2s ease;
+}
+.saved-remove:hover {
+  background: var(--background);
+  color: var(--text);
 }
 .back {
   display: inline-flex;
