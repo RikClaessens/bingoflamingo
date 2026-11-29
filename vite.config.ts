@@ -6,7 +6,9 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [tailwindcss(), tanstackStart({ spa: { enabled: true } }), react()],
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
-  server: process.env.BINGO_API_URL
-    ? { proxy: { "/api": { target: process.env.BINGO_API_URL, changeOrigin: true } } }
-    : undefined,
+  server: {
+    proxy: {
+      "/api": { target: process.env.BINGO_API_URL ?? "http://127.0.0.1:8787", changeOrigin: true },
+    },
+  },
 });

@@ -176,6 +176,7 @@ export function Home() {
                 <button
                   type="button"
                   className={`choice ${type === value ? "selected" : ""}`}
+                  aria-pressed={type === value}
                   onClick={() => setType(value)}
                   key={value}
                 >
@@ -193,6 +194,7 @@ export function Home() {
                   type="button"
                   key={value}
                   className={`choice ${size === value ? "selected" : ""}`}
+                  aria-pressed={size === value}
                   onClick={() => setSize(value)}
                 >
                   {value} × {value}

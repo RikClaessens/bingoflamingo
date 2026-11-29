@@ -4,10 +4,19 @@ import { GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/li
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import { numberOptions, type Game } from "../shared/game";
 
-const mocks = vi.hoisted(() => ({ send: vi.fn() }));
+const mocks = vi.hoisted(() => ({ send: vi.fn(), ssmSend: vi.fn() }));
 vi.mock("@aws-sdk/lib-dynamodb", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@aws-sdk/lib-dynamodb")>();
   return { ...actual, DynamoDBDocumentClient: { from: () => ({ send: mocks.send }) } };
+});
+vi.mock("@aws-sdk/client-ssm", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@aws-sdk/client-ssm")>();
+  return {
+    ...actual,
+    SSMClient: class {
+      send = mocks.ssmSend;
+    },
+  };
 });
 
 const id = "fab48b67-dab2-485f-9f22-d5dc32566a67";
@@ -62,10 +71,12 @@ function event(
 }
 beforeAll(async () => {
   vi.stubEnv("TABLE_NAME", "test");
+  vi.stubEnv("YOUTUBE_KEY_PARAMETER", "/test/youtube-key");
   ({ handler } = await import("./handler"));
 });
 beforeEach(() => {
   mocks.send.mockReset();
+  mocks.ssmSend.mockReset();
   mocks.send.mockImplementation((command: unknown) => {
     if (command instanceof GetCommand) return Promise.resolve({ Item: item });
     if (command instanceof QueryCommand) return Promise.resolve({ Items: [] });
@@ -155,5 +166,18 @@ describe("game API", () => {
       (await handler(event("PATCH", `/games/${id}/rules`, { version: 3, rules: ["row"] })))
         .statusCode,
     ).toBe(403);
+  });
+  it("reports when YouTube credentials have not been configured", async () => {
+    mocks.ssmSend.mockRejectedValue(
+      Object.assign(new Error("missing"), { name: "ParameterNotFound" }),
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const result = await handler(event("POST", "/youtube", { playlistId: "playlist" }));
+      expect(result.statusCode).toBe(500);
+      expect(JSON.parse(result.body ?? "{}").error).toBe("YouTube API key is not configured.");
+    } finally {
+      log.mockRestore();
+    }
   });
 });

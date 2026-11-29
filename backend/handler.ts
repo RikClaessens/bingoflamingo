@@ -113,8 +113,15 @@ async function youtubePlaylist(id: string) {
   return entries;
 }
 async function getYoutubeKey(name: string) {
-  const result = await ssm.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
-  return result.Parameter?.Value;
+  try {
+    const result = await ssm.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
+    return result.Parameter?.Value;
+  } catch (error) {
+    if (error instanceof Error && error.name === "ParameterNotFound") {
+      throw new Error("YouTube API key is not configured.");
+    }
+    throw error;
+  }
 }
 
 export async function handler(
