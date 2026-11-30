@@ -13,7 +13,7 @@ export function SpotifyLink({ playlistId }: { playlistId: string }) {
       <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
         <path fill="currentColor" d={siSpotify.path} />
       </svg>
-      {t("Song information from Spotify")}
+      {t("Spotify Playlist")}
     </a>
   );
 }

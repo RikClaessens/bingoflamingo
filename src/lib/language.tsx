@@ -40,10 +40,15 @@ const translations = {
   "Next song": "Volgend nummer",
   "Open playlist on YouTube": "Open afspeellijst op YouTube",
   "Open playlist on Spotify": "Open afspeellijst op Spotify",
-  "Song information from Spotify": "Nummerinformatie van Spotify",
+  "Spotify Playlist": "Spotify-afspeellijst",
   "Imported songs": "Geïmporteerde nummers",
-  "{count} songs imported in playlist order.":
-    "{count} nummers geïmporteerd in afspeellijstvolgorde.",
+  "{count} songs ready in playlist order.": "{count} nummers klaar in afspeellijstvolgorde.",
+  "Edit or remove songs below. Skip removed songs when playing your playlist.":
+    "Pas hieronder nummers aan of verwijder ze. Sla verwijderde nummers over bij het afspelen.",
+  "Song {count} label": "Naam van nummer {count}",
+  "Remove song {count}": "Verwijder nummer {count}",
+  "Song labels cannot be empty.": "Namen van nummers mogen niet leeg zijn.",
+  "Song labels must be unique.": "Namen van nummers moeten uniek zijn.",
   "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.":
     "Plak de URL van een openbare YouTube- of Spotify-afspeellijst. Gebruik unieke nummers, verander de volgorde niet en speel buiten de app af met shuffle uit.",
   Drawn: "Getrokken",
@@ -105,8 +110,8 @@ const translations = {
   "Something went wrong": "Er ging iets mis",
   "Try again": "Probeer opnieuw",
   "Game not found": "Spel niet gevonden",
-  "Play your playlist outside the app with shuffle off. Keep its order unchanged and mark each song when it plays.":
-    "Speel je afspeellijst buiten de app af met shuffle uit. Verander de volgorde niet en streep elk nummer af wanneer het speelt.",
+  "Play your playlist outside the app with shuffle off. Keep its order unchanged, skip removed songs and mark each remaining song when it plays.":
+    "Speel je afspeellijst buiten de app af met shuffle uit. Verander de volgorde niet, sla verwijderde nummers over en streep de overige nummers af wanneer ze spelen.",
   Feedback: "Feedback",
   "Send the flamingo a note": "Stuur de flamingo een berichtje",
   "Your message": "Jouw bericht",

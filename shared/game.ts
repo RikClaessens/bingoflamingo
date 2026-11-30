@@ -116,8 +116,7 @@ export const createGameSchema = z
       (!spotifyIdSchema.safeParse(game.playlistId).success ||
         !game.spotifyTracks ||
         game.spotifyTracks.length !== game.options.length ||
-        new Set(game.spotifyTracks.map((track) => track.id)).size !== game.spotifyTracks.length ||
-        game.spotifyTracks.some((track, index) => spotifyTrackLabel(track) !== game.options[index]))
+        new Set(game.spotifyTracks.map((track) => track.id)).size !== game.spotifyTracks.length)
     ) {
       context.addIssue({
         code: "custom",

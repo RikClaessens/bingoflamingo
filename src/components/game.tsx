@@ -493,7 +493,7 @@ export function Organizer({ id }: { id: string }) {
                 <>
                   <p>
                     {t(
-                      "Play your playlist outside the app with shuffle off. Keep its order unchanged and mark each song when it plays.",
+                      "Play your playlist outside the app with shuffle off. Keep its order unchanged, skip removed songs and mark each remaining song when it plays.",
                     )}
                   </p>
                   <a

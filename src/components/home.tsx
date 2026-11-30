@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Download,
   Hash,
   ListMusic,
   Music,
@@ -25,6 +26,10 @@ import { useLanguage } from "../lib/language";
 import { SpotifyLink } from "./spotify-link";
 
 type Saved = { id: string; title: string; token: string };
+type ImportedSong = { key: number; label: string } & (
+  | { source: "youtube"; videoId: string }
+  | { source: "spotify"; track: SpotifyTrack }
+);
 const key = "bingoflamingo.games";
 export function savedGames(): Saved[] {
   const raw = localStorage.getItem(key);
@@ -159,8 +164,7 @@ export function Home() {
   const [options, setOptions] = useState("");
   const [names, setNames] = useState("");
   const [url, setUrl] = useState("");
-  const [entries, setEntries] = useState<{ title: string; videoId: string }[]>([]);
-  const [spotifyEntries, setSpotifyEntries] = useState<SpotifyTrack[]>([]);
+  const [songs, setSongs] = useState<ImportedSong[] | null>(null);
   const [error, setError] = useState("");
   const [importing, setImporting] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -184,16 +188,23 @@ export function Home() {
       .filter(Boolean);
   const music = type === "youtube" || type === "spotify";
   const spotifyId = spotifyPlaylistIdFromUrl(url);
-  const importedOptions =
-    type === "spotify"
-      ? spotifyEntries.map(spotifyTrackLabel)
-      : entries.map((entry) => entry.title);
+  const importedOptions = songs?.map((song) => song.label) ?? [];
+  const normalizedOptions = importedOptions.map((option) => option.trim().toLocaleLowerCase());
+  const songError =
+    songs === null
+      ? ""
+      : normalizedOptions.some((option) => !option)
+        ? t("Song labels cannot be empty.")
+        : new Set(normalizedOptions).size !== normalizedOptions.length
+          ? t("Song labels must be unique.")
+          : songs.length < minimumOptions(size)
+            ? t("At least {count} unique options", { count: minimumOptions(size) })
+            : "";
   function changeType(next: CreateGame["type"]) {
     if (next === type) return;
     setType(next);
     setUrl("");
-    setEntries([]);
-    setSpotifyEntries([]);
+    setSongs(null);
     setError("");
   }
   async function importPlaylist() {
@@ -205,14 +216,29 @@ export function Home() {
     }
     setImporting(true);
     setError("");
-    setEntries([]);
-    setSpotifyEntries([]);
+    setSongs(null);
     try {
       if (spotifyId) {
-        setSpotifyEntries((await api.spotify(id)).entries);
+        const { entries } = await api.spotify(id);
+        setSongs(
+          entries.map((track, key) => ({
+            source: "spotify",
+            key,
+            label: spotifyTrackLabel(track),
+            track,
+          })),
+        );
         setType("spotify");
       } else {
-        setEntries((await api.youtube(id)).entries);
+        const { entries } = await api.youtube(id);
+        setSongs(
+          entries.map((entry, key) => ({
+            source: "youtube",
+            key,
+            label: entry.title,
+            videoId: entry.videoId,
+          })),
+        );
         setType("youtube");
       }
     } catch (failure) {
@@ -231,19 +257,20 @@ export function Home() {
         type,
         size,
         rules: ["lines"],
-        options:
-          type === "free"
-            ? lines(options)
-            : type === "youtube"
-              ? entries.map((entry) => entry.title)
-              : type === "spotify"
-                ? spotifyEntries.map(spotifyTrackLabel)
-                : [],
+        options: type === "free" ? lines(options) : music ? importedOptions : [],
         names: lines(names),
         ...(type === "youtube"
-          ? { playlistId: playlistId(url), videoIds: entries.map((entry) => entry.videoId) }
+          ? {
+              playlistId: playlistId(url),
+              videoIds: songs?.flatMap((song) => (song.source === "youtube" ? [song.videoId] : [])),
+            }
           : type === "spotify"
-            ? { playlistId: spotifyPlaylistIdFromUrl(url), spotifyTracks: spotifyEntries }
+            ? {
+                playlistId: spotifyId,
+                spotifyTracks: songs?.flatMap((song) =>
+                  song.source === "spotify" ? [song.track] : [],
+                ),
+              }
             : {}),
       };
       const input = createGameSchema.parse(candidate);
@@ -382,31 +409,36 @@ export function Home() {
                     disabled={busy}
                     onChange={(event) => {
                       setUrl(event.target.value);
-                      setEntries([]);
-                      setSpotifyEntries([]);
+                      setSongs(null);
                     }}
                   />
                 </label>
                 <button
                   type="button"
-                  className="secondary"
+                  className="secondary import-button"
                   disabled={busy}
                   onClick={importPlaylist}
                 >
+                  <Download size={18} aria-hidden="true" />
                   {importing ? t("Importing…") : t("Import playlist")}
                 </button>
                 {importing && <PlaylistImporting />}
-                {importedOptions.length > 0 && (
+                {songs !== null && (
                   <>
                     <p className="import-success" role="status">
                       <span className="import-success-icon" aria-hidden="true">
                         <Check size={18} strokeWidth={3} />
                       </span>
-                      {t("{count} songs imported in playlist order.", {
+                      {t("{count} songs ready in playlist order.", {
                         count: importedOptions.length,
                       })}
                     </p>
                     {type === "spotify" && spotifyId && <SpotifyLink playlistId={spotifyId} />}
+                    <p className="import-edit-help">
+                      {t(
+                        "Edit or remove songs below. Skip removed songs when playing your playlist.",
+                      )}
+                    </p>
                     <details className="imported-songs">
                       <summary>
                         <span className="imported-songs-heading">
@@ -423,11 +455,58 @@ export function Home() {
                         />
                       </summary>
                       <ol className="playlist-preview">
-                        {importedOptions.map((option, index) => (
-                          <li key={index}>{option}</li>
+                        {songs.map((song, index) => (
+                          <li key={song.key}>
+                            <div className="playlist-song">
+                              <input
+                                aria-label={t("Song {count} label", { count: index + 1 })}
+                                value={song.label}
+                                maxLength={160}
+                                disabled={busy}
+                                onKeyDown={(event) => {
+                                  if (event.key === "Enter") event.preventDefault();
+                                }}
+                                onChange={(event) => {
+                                  const label = event.target.value;
+                                  setSongs(
+                                    (current) =>
+                                      current?.map((item) =>
+                                        item.key === song.key ? { ...item, label } : item,
+                                      ) ?? null,
+                                  );
+                                }}
+                              />
+                              <button
+                                className="playlist-song-remove"
+                                type="button"
+                                disabled={busy}
+                                aria-label={t("Remove song {count}", { count: index + 1 })}
+                                onClick={(event) => {
+                                  const row = event.currentTarget.closest("li");
+                                  const adjacent =
+                                    row?.nextElementSibling ?? row?.previousElementSibling;
+                                  const target =
+                                    adjacent?.querySelector<HTMLInputElement>("input") ??
+                                    row?.closest("details")?.querySelector<HTMLElement>("summary");
+                                  target?.focus({ preventScroll: true });
+                                  setSongs(
+                                    (current) =>
+                                      current?.filter((item) => item.key !== song.key) ?? null,
+                                  );
+                                }}
+                              >
+                                <Trash2 size={17} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </li>
                         ))}
                       </ol>
                     </details>
+                    {songError && (
+                      <p className="error" role="status">
+                        {songError}
+                      </p>
+                    )}
                   </>
                 )}
               </div>
@@ -441,7 +520,7 @@ export function Home() {
                 {error}
               </p>
             )}
-            <button className="primary" disabled={busy}>
+            <button className="primary" disabled={busy || (music && !!songError)}>
               {creating ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
             </button>
           </form>

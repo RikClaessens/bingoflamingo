@@ -680,6 +680,12 @@ legend {
     background 0.2s ease,
     transform 0.2s ease;
 }
+.import-button svg {
+  transition: transform 0.2s ease;
+}
+.import-button:hover:not(:disabled) svg {
+  transform: translateY(3px);
+}
 .spotify-link:hover {
   background: color-mix(in srgb, var(--mint) 30%, var(--surface));
   transform: translateY(-2px);
@@ -760,12 +766,48 @@ legend {
   animation: playlist-reveal 0.25s ease-out;
 }
 .playlist-preview li {
-  padding: 0.4rem 0.1rem;
+  padding: 0.2rem 0.1rem;
   overflow-wrap: anywhere;
 }
 .playlist-preview li::marker {
   color: var(--pink);
   font-weight: 800;
+}
+.import-edit-help {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.playlist-song {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.playlist-song input {
+  min-width: 0;
+  margin: 0;
+  padding: 0.55rem 0.6rem;
+  border-color: transparent;
+  background: transparent;
+}
+.playlist-song input:hover,
+.playlist-song input:focus {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.playlist-song-remove {
+  display: grid;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.65rem;
+  background: transparent;
+  color: var(--muted);
+}
+.playlist-song-remove:hover {
+  background: var(--surface);
+  color: var(--pink);
 }
 .playlist-importing {
   display: flex;

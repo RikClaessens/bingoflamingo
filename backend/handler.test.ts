@@ -106,6 +106,32 @@ describe("game API", () => {
     expect(JSON.stringify(put.input.Item)).not.toContain(payload.token);
     expect(payload.game).not.toHaveProperty("tokenHash");
   });
+  it("saves edited Spotify labels alongside the original song metadata", async () => {
+    const spotifyTracks = numberOptions(4).map((number, index) => ({
+      id: String(index).padStart(22, "0"),
+      title: `Song ${number}`,
+      artists: ["Artist"],
+    }));
+    const options = spotifyTracks.map((track) => `${track.title} - Artist`);
+    options[0] = "A custom bingo label";
+    const result = await handler(
+      event("POST", "/games", {
+        title: "Music",
+        type: "spotify",
+        size: 4,
+        options,
+        rules: ["lines"],
+        names: [],
+        playlistId: "3cEYpjA9oz9GiPac4AsH4n",
+        spotifyTracks,
+      }),
+    );
+    expect(result.statusCode).toBe(201);
+    const stored = mocks.send.mock.calls.find(([command]) => command instanceof PutCommand)?.[0]
+      .input.Item.game;
+    expect(stored.options).toEqual(options);
+    expect(stored.spotifyTracks).toEqual(spotifyTracks);
+  });
   it("requires the secret for presence and draw changes", async () => {
     expect((await handler(event("GET", `/games/${id}/presence`))).statusCode).toBe(403);
     expect(
