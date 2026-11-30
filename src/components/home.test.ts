@@ -70,6 +70,18 @@ it.each(["spotify", "youtube"] as const)(
       expect(source === "spotify" ? api.youtube : api.spotify).not.toHaveBeenCalled();
       const preview = container.querySelector("details");
       expect(preview?.open).toBe(false);
+      expect(container.querySelector(".import-success [aria-hidden=true] svg")).not.toBeNull();
+      const spotifyLink = container.querySelector<HTMLAnchorElement>(".spotify-link");
+      if (source === "spotify") {
+        expect(spotifyLink?.href).toBe(`https://open.spotify.com/playlist/${id}`);
+        expect(spotifyLink?.querySelector("svg path")).not.toBeNull();
+      } else {
+        expect(spotifyLink).toBeNull();
+      }
+      const summary = preview?.querySelector("summary");
+      if (!summary) throw new Error("Missing imported songs toggle");
+      await act(async () => summary.click());
+      expect(preview?.open).toBe(true);
       expect(
         Array.from(container.querySelectorAll(".playlist-preview li"), (item) => item.textContent),
       ).toEqual(
@@ -77,6 +89,8 @@ it.each(["spotify", "youtube"] as const)(
           ? imported.spotify.map((track) => `${track.title} - Artist`)
           : imported.youtube.map((entry) => entry.title),
       );
+      await act(async () => summary.click());
+      expect(preview?.open).toBe(false);
       expect(
         Array.from(container.querySelectorAll("button"), (item) => item.textContent),
       ).not.toContain("Spotify");
@@ -85,6 +99,69 @@ it.each(["spotify", "youtube"] as const)(
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
       expect(container.querySelector(".playlist-preview")).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  },
+);
+
+it.each(["success", "failure"] as const)(
+  "shows the flamingo only while a playlist import is pending (%s)",
+  async (outcome) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    let resolveImport!: (value: { entries: typeof imported.spotify }) => void;
+    let rejectImport!: (reason: Error) => void;
+    vi.mocked(api.spotify).mockReturnValueOnce(
+      new Promise((resolve, reject) => {
+        resolveImport = resolve;
+        rejectImport = reject;
+      }),
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      await act(async () =>
+        root.render(createElement(LanguageProvider, null, createElement(Home))),
+      );
+      const buttons = () => Array.from(container.querySelectorAll<HTMLButtonElement>("button"));
+      const music = buttons().find((button) => button.textContent === "Music bingo");
+      if (!music) throw new Error("Missing music choice");
+      await act(async () => music.click());
+      const input = container.querySelector<HTMLInputElement>('input[type="url"]');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      if (!input || !setter) throw new Error("Missing playlist input");
+      await act(async () => {
+        setter.call(input, "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      const button = buttons().find((item) => item.textContent === "Import playlist");
+      if (!button) throw new Error("Missing import button");
+      await act(async () => button.click());
+      expect(button.disabled).toBe(true);
+      expect(button.textContent).toBe("Importing…");
+      expect(container.querySelector('[role="status"]')?.textContent).toContain(
+        "Flamingo is gathering your songs!",
+      );
+      expect(container.querySelector(".playlist-importing img")?.getAttribute("src")).toBe(
+        "/flamingo.png",
+      );
+      expect(
+        buttons().find((item) => item.textContent?.includes("Create my bingo"))?.disabled,
+      ).toBe(true);
+      expect(container.textContent).not.toContain("Creating…");
+      await act(async () => {
+        if (outcome === "success") resolveImport({ entries: imported.spotify });
+        else rejectImport(new Error("Import failed"));
+      });
+      expect(container.querySelector(".playlist-importing")).toBeNull();
+      expect(button.disabled).toBe(false);
+      if (outcome === "success") {
+        expect(container.textContent).toContain("24 songs imported");
+      } else {
+        expect(container.querySelector('[role="alert"]')?.textContent).toBe("Import failed");
+      }
     } finally {
       await act(async () => root.unmount());
       container.remove();

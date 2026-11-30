@@ -58,6 +58,9 @@ const translations = {
   "At least {count} unique options": "Minstens {count} unieke opties",
   "Playlist URL": "URL van afspeellijst",
   "Import playlist": "Afspeellijst importeren",
+  "Importing…": "Importeren…",
+  "Flamingo is gathering your songs!": "Flamingo verzamelt je nummers!",
+  "Importing your playlist…": "Je afspeellijst wordt geïmporteerd…",
   "Make your YouTube playlist public and include enough available videos.":
     "Maak je YouTube-afspeellijst openbaar en voeg genoeg beschikbare video's toe.",
   "Creating…": "Bezig met maken…",

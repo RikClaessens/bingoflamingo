@@ -663,10 +663,206 @@ legend {
   line-height: 1.25;
   text-wrap: balance;
 }
+.spotify-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 0.55rem;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--mint) 65%, var(--line));
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--mint) 18%, var(--surface));
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.3;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+.spotify-link:hover {
+  background: color-mix(in srgb, var(--mint) 30%, var(--surface));
+  transform: translateY(-2px);
+}
+.spotify-link svg {
+  flex: none;
+}
+.import-success {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-weight: 700;
+}
+.import-success-icon {
+  display: grid;
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mint);
+  color: #292333;
+  animation: import-success-pop 0.65s ease-out both;
+}
+.imported-songs {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--background);
+}
+.imported-songs summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 800;
+}
+.imported-songs summary::-webkit-details-marker {
+  display: none;
+}
+.imported-songs summary:focus-visible {
+  outline-offset: -3px;
+  border-radius: 1rem;
+}
+.imported-songs-heading {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.imported-songs-heading svg {
+  flex: none;
+  color: var(--pink);
+}
+.imported-songs-count {
+  padding: 0.15rem 0.55rem;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--mint) 25%, var(--surface));
+  font-size: 0.8rem;
+}
+.imported-songs-chevron {
+  flex: none;
+  transition: transform 0.2s ease;
+}
+.imported-songs[open] .imported-songs-chevron {
+  transform: rotate(180deg);
+}
 .playlist-preview {
   max-height: 240px;
   overflow-y: auto;
-  padding-left: 1.5rem;
+  list-style: decimal;
+  margin: 0;
+  padding: 0.35rem 1rem 0.75rem 2.8rem;
+  border-top: 1px solid var(--line);
+  animation: playlist-reveal 0.25s ease-out;
+}
+.playlist-preview li {
+  padding: 0.4rem 0.1rem;
+  overflow-wrap: anywhere;
+}
+.playlist-preview li::marker {
+  color: var(--pink);
+  font-weight: 800;
+}
+.playlist-importing {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.5rem, 3vw, 1.5rem);
+  overflow: hidden;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.2rem;
+  background: var(--hero-background);
+}
+.import-party {
+  position: relative;
+  display: grid;
+  flex: 0 0 clamp(95px, 22vw, 145px);
+  aspect-ratio: 1;
+  place-items: center;
+}
+.import-record {
+  position: absolute;
+  inset: 12%;
+  border: 4px dashed var(--pink-soft);
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffc857 0 25%, #f44778 26% 32%, #292333 33% 100%);
+  box-shadow: 0 5px 18px rgb(87 34 64 / 20%);
+  animation: import-spin 8s linear infinite;
+}
+.import-party img {
+  position: relative;
+  width: 82%;
+  height: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 5px rgb(41 35 51 / 30%));
+  animation: import-dance 1.4s ease-in-out infinite;
+}
+.import-note,
+.import-sparkle {
+  position: absolute;
+  filter: drop-shadow(0 2px 2px rgb(41 35 51 / 20%));
+  animation: import-float 2s ease-in-out infinite;
+}
+.import-note-one {
+  top: 10%;
+  left: 0;
+  color: #8c79db;
+}
+.import-note-two {
+  top: 2%;
+  right: 0;
+  color: var(--pink);
+  animation-delay: -0.7s;
+}
+.import-sparkle {
+  right: 1%;
+  bottom: 8%;
+  color: var(--mint);
+  animation-delay: -1.3s;
+}
+.import-copy {
+  min-width: 0;
+  display: grid;
+  gap: 0.3rem;
+}
+.import-copy strong {
+  font-family: "Lilita One", sans-serif;
+  font-size: clamp(1.05rem, 3vw, 1.45rem);
+  line-height: 1.15;
+}
+.import-copy > span {
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.import-beat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+}
+.import-beat span {
+  width: 5px;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--pink);
+  transform: scaleY(0.4);
+  animation: import-beat 0.85s ease-in-out infinite alternate;
+}
+.import-beat span:nth-child(2),
+.import-beat span:nth-child(4) {
+  background: var(--mint);
+  animation-delay: -0.4s;
+}
+.import-beat span:nth-child(3) {
+  background: #8c79db;
+  animation-delay: -0.2s;
+}
+.import-beat span:nth-child(5) {
+  animation-delay: -0.6s;
 }
 .draw-reveal {
   animation: draw-reveal 0.55s ease-out;
@@ -965,6 +1161,51 @@ footer span {
 @keyframes float {
   50% {
     transform: translateY(-10px) rotate(2deg);
+  }
+  @keyframes import-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  @keyframes import-dance {
+    0%,
+    100% {
+      transform: translateY(0) rotate(-5deg);
+    }
+    50% {
+      transform: translateY(-5px) rotate(5deg);
+    }
+  }
+  @keyframes import-float {
+    50% {
+      transform: translateY(-7px) rotate(12deg);
+    }
+  }
+  @keyframes import-beat {
+    to {
+      transform: scaleY(1);
+    }
+    @keyframes import-success-pop {
+      0% {
+        transform: scale(0.5) rotate(-25deg);
+      }
+      65% {
+        transform: scale(1.15) rotate(8deg);
+      }
+      100% {
+        transform: scale(1) rotate(0);
+      }
+    }
+    @keyframes playlist-reveal {
+      from {
+        opacity: 0;
+        transform: translateY(-5px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
   }
 }
 @keyframes badge-wiggle {

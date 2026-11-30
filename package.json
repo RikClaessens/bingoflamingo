@@ -27,6 +27,7 @@
     "radix-ui": "^1.4.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
+    "simple-icons": "^16.39.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {

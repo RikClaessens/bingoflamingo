@@ -1,5 +1,16 @@
 import { useState, type FormEvent } from "react";
-import { ArrowRight, Hash, Music2, Text, Trash2 } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Hash,
+  ListMusic,
+  Music,
+  Music2,
+  Sparkles,
+  Text,
+  Trash2,
+} from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import {
   createGameSchema,
@@ -11,6 +22,7 @@ import {
 } from "../../shared/game";
 import { api } from "../lib/api";
 import { useLanguage } from "../lib/language";
+import { SpotifyLink } from "./spotify-link";
 
 type Saved = { id: string; title: string; token: string };
 const key = "bingoflamingo.games";
@@ -114,6 +126,31 @@ function playlistId(input: string): string | undefined {
     return undefined;
   }
 }
+function PlaylistImporting() {
+  const { t } = useLanguage();
+  return (
+    <div className="playlist-importing" role="status">
+      <div className="import-party" aria-hidden="true">
+        <div className="import-record" />
+        <img src="/flamingo.png" alt="" />
+        <Music className="import-note import-note-one" size={22} />
+        <Music2 className="import-note import-note-two" size={25} />
+        <Sparkles className="import-sparkle" size={22} />
+      </div>
+      <div className="import-copy">
+        <strong>{t("Flamingo is gathering your songs!")}</strong>
+        <span>{t("Importing your playlist…")}</span>
+        <div className="import-beat" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
+      </div>
+    </div>
+  );
+}
 export function Home() {
   const { t, errorMessage } = useLanguage();
   const [title, setTitle] = useState("");
@@ -125,7 +162,9 @@ export function Home() {
   const [entries, setEntries] = useState<{ title: string; videoId: string }[]>([]);
   const [spotifyEntries, setSpotifyEntries] = useState<SpotifyTrack[]>([]);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const busy = importing || creating;
   const [saved, setSaved] = useState(() => {
     try {
       return { games: savedGames(), failed: false };
@@ -144,6 +183,7 @@ export function Home() {
       .map((line) => line.trim())
       .filter(Boolean);
   const music = type === "youtube" || type === "spotify";
+  const spotifyId = spotifyPlaylistIdFromUrl(url);
   const importedOptions =
     type === "spotify"
       ? spotifyEntries.map(spotifyTrackLabel)
@@ -163,7 +203,7 @@ export function Home() {
       setError(t("Please enter a valid YouTube or Spotify playlist URL."));
       return;
     }
-    setBusy(true);
+    setImporting(true);
     setError("");
     setEntries([]);
     setSpotifyEntries([]);
@@ -178,12 +218,12 @@ export function Home() {
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
-      setBusy(false);
+      setImporting(false);
     }
   }
   async function create(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
+    setCreating(true);
     setError("");
     try {
       const candidate = {
@@ -218,7 +258,7 @@ export function Home() {
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
-      setBusy(false);
+      setCreating(false);
     }
   }
   return (
@@ -353,27 +393,35 @@ export function Home() {
                   disabled={busy}
                   onClick={importPlaylist}
                 >
-                  {t("Import playlist")}
+                  {importing ? t("Importing…") : t("Import playlist")}
                 </button>
+                {importing && <PlaylistImporting />}
                 {importedOptions.length > 0 && (
                   <>
-                    <p role="status">
+                    <p className="import-success" role="status">
+                      <span className="import-success-icon" aria-hidden="true">
+                        <Check size={18} strokeWidth={3} />
+                      </span>
                       {t("{count} songs imported in playlist order.", {
                         count: importedOptions.length,
                       })}
                     </p>
-                    {type === "spotify" && (
-                      <a
-                        className="back"
-                        href={`https://open.spotify.com/playlist/${spotifyPlaylistIdFromUrl(url)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {t("Song information from Spotify")}
-                      </a>
-                    )}
-                    <details>
-                      <summary>{t("Imported songs")}</summary>
+                    {type === "spotify" && spotifyId && <SpotifyLink playlistId={spotifyId} />}
+                    <details className="imported-songs">
+                      <summary>
+                        <span className="imported-songs-heading">
+                          <ListMusic size={19} aria-hidden="true" />
+                          {t("Imported songs")}
+                        </span>
+                        <span className="imported-songs-count" aria-hidden="true">
+                          {importedOptions.length}
+                        </span>
+                        <ChevronDown
+                          className="imported-songs-chevron"
+                          size={19}
+                          aria-hidden="true"
+                        />
+                      </summary>
                       <ol className="playlist-preview">
                         {importedOptions.map((option, index) => (
                           <li key={index}>{option}</li>
@@ -394,7 +442,7 @@ export function Home() {
               </p>
             )}
             <button className="primary" disabled={busy}>
-              {busy ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
+              {creating ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
             </button>
           </form>
         </section>

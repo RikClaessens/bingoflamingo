@@ -14,6 +14,7 @@ import { cardCelebration } from "../lib/card-celebration";
 import { cardMarksKey, readCardMarks } from "../lib/card-marks";
 import { useLanguage } from "../lib/language";
 import { saveGame } from "./home";
+import { SpotifyLink } from "./spotify-link";
 
 function useGame(id: string) {
   return useQuery({ queryKey: ["game", id], queryFn: () => api.game(id), refetchInterval: 10000 });
@@ -34,16 +35,7 @@ function Header({ game }: { game: Game }) {
         <ArrowLeft size={16} /> {t("Home")}
       </a>
       <h1 className="page-title">{game.title}</h1>
-      {game.type === "spotify" && (
-        <a
-          className="back"
-          href={`https://open.spotify.com/playlist/${game.playlistId}`}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t("Song information from Spotify")}
-        </a>
-      )}
+      {game.type === "spotify" && game.playlistId && <SpotifyLink playlistId={game.playlistId} />}
     </>
   );
 }
