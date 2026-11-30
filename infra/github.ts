@@ -16,7 +16,7 @@ export class GitHubStack extends Stack {
         assumedBy: new iam.WebIdentityPrincipal(provider.openIdConnectProviderArn, {
           StringEquals: {
             "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-            "token.actions.githubusercontent.com:sub": `repo:RikClaessens/bingoflamingo:environment:${stage}`,
+            "token.actions.githubusercontent.com:sub": `repo:RikClaessens@1387393/bingoflamingo@1476758503:environment:${stage}`,
           },
         }),
       });
