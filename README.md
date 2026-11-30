@@ -57,10 +57,10 @@ The CDK deploys dev and prod separately in `eu-west-1`: private S3 behind CloudF
 
 ```sh
 AWS_PROFILE=huskey pnpm exec cdk deploy BingoFlamingo-dev -c stage=dev
-AWS_PROFILE=huskey pnpm exec cdk deploy BingoFlamingo-prod -c stage=prod
+AWS_PROFILE=huskey pnpm exec cdk deploy BingoFlamingo-prod -c stage=prod -c domain=bingoflamingo.app -c hostedZoneId=Z01136902EFHBAEL9GDVE
 ```
 
-CloudFront URLs are stack outputs. For a future domain, provide both `-c domain=example.com -c hostedZoneId=ZONE_ID` and deploy both resulting stacks; the certificate is created in `us-east-1` and validated in Route 53. Bootstrap `us-east-1` first if necessary.
+CloudFront URLs are stack outputs. Production uses `bingoflamingo.app`; always include its domain and hosted zone context when deploying it, or CDK will remove the custom domain. The certificate stack is deployed as a dependency in `us-east-1` and validated in Route 53. Bootstrap `us-east-1` first if necessary.
 
 The GitHub OIDC provider must already exist in the account. Deploy the role stack once with `AWS_PROFILE=huskey pnpm exec cdk deploy -c ciSetup=true`. Set the resulting role ARN as the `AWS_ROLE_ARN` variable in each GitHub environment (`dev` and `prod`). Configure any desired production approvals in GitHub. The workflow checks builds, types, lint, formatting, tests, and CDK synthesis. Pushes to `main` deploy dev; production deployment is manually dispatched. Roles assume the standard CDK bootstrap roles and are restricted to this repository's matching GitHub environment.
 
