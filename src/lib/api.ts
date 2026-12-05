@@ -1,4 +1,5 @@
 import type { CreateGame, Game, WinRule, SpotifyTrack } from "../../shared/game";
+import type { QuizInput, PublicQuiz, OrganizerQuiz, Quiz } from "../../shared/quiz";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, {
@@ -21,6 +22,49 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const body = (value: unknown) => JSON.stringify(value);
 export const api = {
+  createQuiz: (input: QuizInput) =>
+    request<{ id: string; token: string }>("/quizzes", { method: "POST", body: body(input) }),
+  updateQuiz: (id: string, token: string, input: QuizInput) =>
+    request<{ ok: true }>(`/quizzes/${id}/setup`, {
+      method: "PUT",
+      headers: { "x-organizer-token": token },
+      body: body(input),
+    }),
+  quiz: (id: string, playerToken?: string) =>
+    request<PublicQuiz>(`/quizzes/${id}`, {
+      headers: playerToken ? { "x-player-token": playerToken } : {},
+    }),
+  hostQuiz: (id: string, token: string) =>
+    request<OrganizerQuiz>(`/quizzes/${id}`, { headers: { "x-organizer-token": token } }),
+  joinQuiz: (id: string, name: string) =>
+    request<{ id: string; token: string }>(`/quizzes/${id}/join`, {
+      method: "POST",
+      body: body({ name }),
+    }),
+  quizHeartbeat: (id: string, token: string) =>
+    request<{ ok: true }>(`/quizzes/${id}/heartbeat`, {
+      method: "POST",
+      headers: { "x-player-token": token },
+    }),
+  answerQuiz: (id: string, token: string, choice: number, step: number, round: number) =>
+    request<{ ok: true }>(`/quizzes/${id}/answer`, {
+      method: "POST",
+      headers: { "x-player-token": token },
+      body: body({ choice, step, round }),
+    }),
+  advanceQuiz: (id: string, token: string, step: number, phase: Quiz["phase"], round: number) =>
+    request<{ ok: true }>(`/quizzes/${id}/advance`, {
+      method: "POST",
+      headers: { "x-organizer-token": token },
+      body: body({ step, phase, round }),
+    }),
+  resetQuiz: (id: string, token: string, version: number) =>
+    request<{ ok: true }>(`/quizzes/${id}/reset`, {
+      method: "POST",
+      headers: { "x-organizer-token": token },
+      body: body({ version }),
+    }),
+  quizConfig: () => request<{ websocketUrl: string | null }>("/quiz-config"),
   create: (input: CreateGame) =>
     request<{ game: Game; token: string }>("/games", { method: "POST", body: body(input) }),
   game: (id: string) => request<Game>(`/games/${id}`),

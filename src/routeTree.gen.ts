@@ -14,7 +14,12 @@ import { Route as GameIdRouteImport } from './routes/$gameId'
 import { Route as GameIdIndexRouteImport } from './routes/$gameId.index'
 import { Route as GameIdOrganizeRouteImport } from './routes/$gameId.organize'
 import { Route as GameIdPlayersRouteImport } from './routes/$gameId.players'
+import { Route as QQuizIdRouteImport } from './routes/q.$quizId'
+import { Route as QuizCreateRouteImport } from './routes/quiz.create'
 import { Route as GameIdCardsCardRouteImport } from './routes/$gameId.cards.$card'
+import { Route as QQuizIdEditRouteImport } from './routes/q.$quizId_.edit'
+import { Route as QQuizIdHostRouteImport } from './routes/q.$quizId_.host'
+import { Route as QQuizIdScreenRouteImport } from './routes/q.$quizId_.screen'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -41,10 +46,35 @@ const GameIdPlayersRoute = GameIdPlayersRouteImport.update({
   path: '/players',
   getParentRoute: () => GameIdRoute,
 } as any)
+const QQuizIdRoute = QQuizIdRouteImport.update({
+  id: '/q/$quizId',
+  path: '/q/$quizId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuizCreateRoute = QuizCreateRouteImport.update({
+  id: '/quiz/create',
+  path: '/quiz/create',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GameIdCardsCardRoute = GameIdCardsCardRouteImport.update({
   id: '/cards/$card',
   path: '/cards/$card',
   getParentRoute: () => GameIdRoute,
+} as any)
+const QQuizIdEditRoute = QQuizIdEditRouteImport.update({
+  id: '/q/$quizId_/edit',
+  path: '/q/$quizId/edit',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QQuizIdHostRoute = QQuizIdHostRouteImport.update({
+  id: '/q/$quizId_/host',
+  path: '/q/$quizId/host',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QQuizIdScreenRoute = QQuizIdScreenRouteImport.update({
+  id: '/q/$quizId_/screen',
+  path: '/q/$quizId/screen',
+  getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -52,15 +82,25 @@ export interface FileRoutesByFullPath {
   '/$gameId': typeof GameIdRouteWithChildren
   '/$gameId/organize': typeof GameIdOrganizeRoute
   '/$gameId/players': typeof GameIdPlayersRoute
+  '/q/$quizId': typeof QQuizIdRoute
+  '/quiz/create': typeof QuizCreateRoute
   '/$gameId/': typeof GameIdIndexRoute
   '/$gameId/cards/$card': typeof GameIdCardsCardRoute
+  '/q/$quizId/edit': typeof QQuizIdEditRoute
+  '/q/$quizId/host': typeof QQuizIdHostRoute
+  '/q/$quizId/screen': typeof QQuizIdScreenRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$gameId/organize': typeof GameIdOrganizeRoute
   '/$gameId/players': typeof GameIdPlayersRoute
+  '/q/$quizId': typeof QQuizIdRoute
+  '/quiz/create': typeof QuizCreateRoute
   '/$gameId': typeof GameIdIndexRoute
   '/$gameId/cards/$card': typeof GameIdCardsCardRoute
+  '/q/$quizId/edit': typeof QQuizIdEditRoute
+  '/q/$quizId/host': typeof QQuizIdHostRoute
+  '/q/$quizId/screen': typeof QQuizIdScreenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -68,8 +108,13 @@ export interface FileRoutesById {
   '/$gameId': typeof GameIdRouteWithChildren
   '/$gameId/organize': typeof GameIdOrganizeRoute
   '/$gameId/players': typeof GameIdPlayersRoute
+  '/q/$quizId': typeof QQuizIdRoute
+  '/quiz/create': typeof QuizCreateRoute
   '/$gameId/': typeof GameIdIndexRoute
   '/$gameId/cards/$card': typeof GameIdCardsCardRoute
+  '/q/$quizId_/edit': typeof QQuizIdEditRoute
+  '/q/$quizId_/host': typeof QQuizIdHostRoute
+  '/q/$quizId_/screen': typeof QQuizIdScreenRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -78,28 +123,48 @@ export interface FileRouteTypes {
     | '/$gameId'
     | '/$gameId/organize'
     | '/$gameId/players'
+    | '/q/$quizId'
+    | '/quiz/create'
     | '/$gameId/'
     | '/$gameId/cards/$card'
+    | '/q/$quizId/edit'
+    | '/q/$quizId/host'
+    | '/q/$quizId/screen'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/$gameId/organize'
     | '/$gameId/players'
+    | '/q/$quizId'
+    | '/quiz/create'
     | '/$gameId'
     | '/$gameId/cards/$card'
+    | '/q/$quizId/edit'
+    | '/q/$quizId/host'
+    | '/q/$quizId/screen'
   id:
     | '__root__'
     | '/'
     | '/$gameId'
     | '/$gameId/organize'
     | '/$gameId/players'
+    | '/q/$quizId'
+    | '/quiz/create'
     | '/$gameId/'
     | '/$gameId/cards/$card'
+    | '/q/$quizId_/edit'
+    | '/q/$quizId_/host'
+    | '/q/$quizId_/screen'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   GameIdRoute: typeof GameIdRouteWithChildren
+  QQuizIdRoute: typeof QQuizIdRoute
+  QuizCreateRoute: typeof QuizCreateRoute
+  QQuizIdEditRoute: typeof QQuizIdEditRoute
+  QQuizIdHostRoute: typeof QQuizIdHostRoute
+  QQuizIdScreenRoute: typeof QQuizIdScreenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -139,12 +204,47 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GameIdPlayersRouteImport
       parentRoute: typeof GameIdRoute
     }
+    '/q/$quizId': {
+      id: '/q/$quizId'
+      path: '/q/$quizId'
+      fullPath: '/q/$quizId'
+      preLoaderRoute: typeof QQuizIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quiz/create': {
+      id: '/quiz/create'
+      path: '/quiz/create'
+      fullPath: '/quiz/create'
+      preLoaderRoute: typeof QuizCreateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$gameId/cards/$card': {
       id: '/$gameId/cards/$card'
       path: '/cards/$card'
       fullPath: '/$gameId/cards/$card'
       preLoaderRoute: typeof GameIdCardsCardRouteImport
       parentRoute: typeof GameIdRoute
+    }
+    '/q/$quizId_/edit': {
+      id: '/q/$quizId_/edit'
+      path: '/q/$quizId/edit'
+      fullPath: '/q/$quizId/edit'
+      preLoaderRoute: typeof QQuizIdEditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/q/$quizId_/host': {
+      id: '/q/$quizId_/host'
+      path: '/q/$quizId/host'
+      fullPath: '/q/$quizId/host'
+      preLoaderRoute: typeof QQuizIdHostRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/q/$quizId_/screen': {
+      id: '/q/$quizId_/screen'
+      path: '/q/$quizId/screen'
+      fullPath: '/q/$quizId/screen'
+      preLoaderRoute: typeof QQuizIdScreenRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -169,6 +269,11 @@ const GameIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   GameIdRoute: GameIdRouteWithChildren,
+  QQuizIdRoute: QQuizIdRoute,
+  QuizCreateRoute: QuizCreateRoute,
+  QQuizIdEditRoute: QQuizIdEditRoute,
+  QQuizIdHostRoute: QQuizIdHostRoute,
+  QQuizIdScreenRoute: QQuizIdScreenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

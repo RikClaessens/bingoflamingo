@@ -32,6 +32,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("offers quiz creation and restores saved quizmaster links", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  localStorage.setItem(
+    "bingoflamingo.quizzes",
+    JSON.stringify([{ id: "abcdefgh", title: "Trivia", token: "secret" }]),
+  );
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(createElement(LanguageProvider, null, createElement(Home))));
+    expect(container.querySelector('a[href="/quiz/create"]')?.textContent).toContain("Quiz");
+    expect(container.querySelector('a[href="/q/abcdefgh/host#secret"]')?.textContent).toContain(
+      "Trivia",
+    );
+    expect(container.querySelector('a[href="#create"]')?.textContent).toContain("Bingo");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it.each(["spotify", "youtube"] as const)(
   "detects %s from the pasted URL and offers a collapsed ordered preview",
   async (source) => {

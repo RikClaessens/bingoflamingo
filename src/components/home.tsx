@@ -31,8 +31,9 @@ type ImportedSong = { key: number; label: string } & (
   | { source: "spotify"; track: SpotifyTrack }
 );
 const key = "bingoflamingo.games";
-export function savedGames(): Saved[] {
-  const raw = localStorage.getItem(key);
+const quizKey = "bingoflamingo.quizzes";
+function readSaved(storageKey: string): Saved[] {
+  const raw = localStorage.getItem(storageKey);
   if (!raw) return [];
   const value: unknown = JSON.parse(raw);
   if (!Array.isArray(value)) throw new Error("Saved games are invalid.");
@@ -45,13 +46,33 @@ export function savedGames(): Saved[] {
       typeof item.token === "string",
   );
 }
+export function savedGames(): Saved[] {
+  return readSaved(key);
+}
+export function savedQuizzes(): Saved[] {
+  return readSaved(quizKey);
+}
 export function saveGame(game: Saved) {
   localStorage.setItem(
     key,
     JSON.stringify([game, ...savedGames().filter((saved) => saved.id !== game.id)]),
   );
 }
-function RecentGame({ game, onRemove }: { game: Saved; onRemove: (id: string) => void }) {
+export function saveQuiz(quiz: Saved) {
+  localStorage.setItem(
+    quizKey,
+    JSON.stringify([quiz, ...savedQuizzes().filter((saved) => saved.id !== quiz.id)]),
+  );
+}
+function RecentGame({
+  game,
+  onRemove,
+  quiz = false,
+}: {
+  game: Saved;
+  onRemove: (id: string) => void;
+  quiz?: boolean;
+}) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
@@ -65,8 +86,12 @@ function RecentGame({ game, onRemove }: { game: Saved; onRemove: (id: string) =>
   }
   return (
     <div className="saved-game">
-      <a href={`/${game.id}/organize#${game.token}`}>
-        <span>{game.title}</span> <ArrowRight size={18} aria-hidden="true" />
+      <a href={quiz ? `/q/${game.id}/host#${game.token}` : `/${game.id}/organize#${game.token}`}>
+        <span>
+          {quiz ? `${t("Quiz")}: ` : ""}
+          {game.title}
+        </span>{" "}
+        <ArrowRight size={18} aria-hidden="true" />
       </a>
       <AlertDialog.Root
         open={open}
@@ -171,15 +196,20 @@ export function Home() {
   const busy = importing || creating;
   const [saved, setSaved] = useState(() => {
     try {
-      return { games: savedGames(), failed: false };
+      return { games: savedGames(), quizzes: savedQuizzes(), failed: false };
     } catch {
-      return { games: [], failed: true };
+      return { games: [], quizzes: [], failed: true };
     }
   });
   function removeRecent(id: string) {
     const games = savedGames().filter((game) => game.id !== id);
     localStorage.setItem(key, JSON.stringify(games));
-    setSaved({ games, failed: false });
+    setSaved((current) => ({ ...current, games, failed: false }));
+  }
+  function removeRecentQuiz(id: string) {
+    const quizzes = savedQuizzes().filter((quiz) => quiz.id !== id);
+    localStorage.setItem(quizKey, JSON.stringify(quizzes));
+    setSaved((current) => ({ ...current, quizzes, failed: false }));
   }
   const lines = (text: string) =>
     text
@@ -293,11 +323,16 @@ export function Home() {
       <section className="hero">
         <div className="hero-inner">
           <div>
-            <h1>{t("Let's play bingo!")}</h1>
+            <h1>{t("Choose your game")}</h1>
             <p className="hero-sub">{t("A little party in every card.")}</p>
-            <a className="primary" href="#create">
-              {t("Create a game")} <ArrowRight size={18} />
-            </a>
+            <div className="choice-row">
+              <a className="primary" href="#create">
+                {t("Bingo")} <ArrowRight size={18} />
+              </a>
+              <a className="secondary" href="/quiz/create">
+                {t("Quiz")} <ArrowRight size={18} />
+              </a>
+            </div>
           </div>
           <img src="/flamingo.png" alt="" />
         </div>
@@ -308,12 +343,15 @@ export function Home() {
             {t("Your browser could not save this game. Bookmark your organizer link.")}
           </p>
         )}
-        {saved.games.length > 0 && (
+        {(saved.games.length > 0 || saved.quizzes.length > 0) && (
           <section className="saved">
             <h2>{t("Your games")}</h2>
             <div className="saved-list">
               {saved.games.map((game) => (
                 <RecentGame game={game} key={game.id} onRemove={removeRecent} />
+              ))}
+              {saved.quizzes.map((quiz) => (
+                <RecentGame game={quiz} key={quiz.id} quiz onRemove={removeRecentQuiz} />
               ))}
             </div>
           </section>

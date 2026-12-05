@@ -2,9 +2,13 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import type { APIGatewayProxyEventV2 } from "aws-lambda";
 import type { ViteDevServer } from "vite";
+import { WebSocketServer } from "ws";
+import { quizEvents } from "./quiz-realtime.ts";
 
 process.env.BINGO_LOCAL = "1";
-process.env.BINGO_API_URL = "http://127.0.0.1:8787";
+const apiPort = Number(process.env.BINGO_LOCAL_API_PORT ?? "8787");
+const frontendPort = Number(process.env.BINGO_LOCAL_FRONTEND_PORT ?? "3000");
+process.env.BINGO_API_URL = `http://127.0.0.1:${apiPort}`;
 const { handler } = await import("./handler.ts");
 const { createServer: createViteServer } = await import("vite");
 
@@ -71,13 +75,49 @@ const api = createServer(async (request, response) => {
     response.end(JSON.stringify({ error: "Local API request failed." }));
   }
 });
-api.listen(8787, "127.0.0.1");
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
+api.on("upgrade", (request, socket, head) => {
+  if (request.url !== "/socket") {
+    socket.destroy();
+    return;
+  }
+  sockets.handleUpgrade(request, socket, head, (client) => {
+    let subscribed: string | undefined;
+    const changed = () => {
+      if (client.readyState === client.OPEN) client.send('{"type":"changed"}');
+    };
+    client.on("message", (data) => {
+      try {
+        const value: unknown = JSON.parse(data.toString());
+        if (
+          typeof value !== "object" ||
+          value === null ||
+          !("id" in value) ||
+          typeof value.id !== "string" ||
+          !/^[A-Za-z0-9_-]{8}$/.test(value.id)
+        )
+          throw new Error("Invalid subscription.");
+        if (subscribed) quizEvents.off(subscribed, changed);
+        subscribed = value.id;
+        quizEvents.on(subscribed, changed);
+        client.send('{"type":"subscribed"}');
+      } catch {
+        client.close(1008, "Invalid subscription.");
+      }
+    });
+    client.on("close", () => {
+      if (subscribed) quizEvents.off(subscribed, changed);
+    });
+    client.on("error", (error) => console.error("Quiz socket failed", error));
+  });
+});
+api.listen(apiPort, "127.0.0.1");
 await once(api, "listening");
 let vite: ViteDevServer;
 try {
   vite = await createViteServer({
     configFile: "vite.config.ts",
-    server: { host: "127.0.0.1", port: 3000, strictPort: true },
+    server: { host: "127.0.0.1", port: frontendPort, strictPort: true },
   });
   await vite.listen();
   vite.printUrls();
@@ -87,6 +127,8 @@ try {
 }
 async function shutdown() {
   await vite.close();
+  for (const client of sockets.clients) client.close();
+  sockets.close();
   api.close();
 }
 process.once("SIGINT", () => void shutdown());

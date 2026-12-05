@@ -21,6 +21,8 @@ pnpm synth
 
 For testing from another device on your Wi-Fi, leave `pnpm dev` running and start a LAN frontend with `BINGO_VITE_CACHE=node_modules/.vite-lan pnpm exec vite --host 0.0.0.0 --port 3001 --strictPort`. Open your Mac's IP at port 3001; allow that port through any local firewall.
 
+The local API and frontend ports default to 8787 and 3000. Set `BINGO_LOCAL_API_PORT` and `BINGO_LOCAL_FRONTEND_PORT` to use different ports. `BINGO_LOCAL_DATA` selects a separate local data file.
+
 LAN HTTP does not expose the modern clipboard API. Sharing buttons use a user-initiated legacy copy command when that API is unavailable. If copying is denied or unsupported, the exact sharing URL is displayed in a selectable field; it may differ from the organizer URL in the address bar.
 
 ## Playing
@@ -38,6 +40,20 @@ Use the trash button next to a recent game to remove it from this device's list 
 Completing a row, column, or card with personal marks triggers a small celebration, not an official win announcement. Animations respect the device's reduced-motion preference.
 
 Each card sends a heartbeat every 10 seconds. A card is considered offline after 25 seconds without one. A game expires after 365 days without a draw or player heartbeat. DynamoDB TTL deletion is asynchronous; point-in-time backups and logs may persist beyond that interval. Feedback emails remain in the recipient's mailbox.
+
+## Quiz
+
+Choose **Quiz** on the homepage. Add and reorder up to 50 steps, including questions, title slides, and scoreboards. New questions show a scoreboard afterwards by default; turn this off per question if desired. The last question never has a scoreboard, even when title slides follow it. Existing quizzes keep their other scoreboard placement. Each question has four answers, one correct answer, and a 5–300 second limit (30 seconds by default). You can edit the quiz while it is in the lobby; once started its steps are locked.
+
+Open the quizmaster link to control the game, and open the separate big-screen link on a shared display. Players join at the short `/q/` link with a name on their own phones. The lobby shows players whose devices have checked in within the last 25 seconds. Up to 100 players can join. A player joining during a question can answer it; an unanswered player who goes offline stops holding up the question after 25 seconds.
+
+Questions begin after a three-second countdown. They end at the time limit or as soon as all eligible online players have answered. The big screen shows the answer distribution first; the quizmaster then reveals the correct answer and advances. The quizmaster always sees the scoreboard and can expand the upcoming steps and full rankings. A correct answer earns up to 1000 points, decreasing linearly with server-measured answer time; an incorrect answer earns zero. In **Count correct answers** mode, each correct answer earns one point regardless of speed, but the question time limit still applies.
+
+On scoreboard slides, previous standings remain visible for one second before scores and positions animate to the current standings over 1.5 seconds. A crown highlights the current leader. The first scoreboard starts at zero; newly joined players have no previous rank. Players see the top five and their own position, or the top three at the end. On the big screen, the final podium starts empty, then players jump up from behind it in third, second and first place order, with fireworks continuing for the winner until the screen is closed or the quiz is reset. Reduced-motion settings skip the animation. The quizmaster can reset the quiz to its lobby: scores, answers, progress, and scoreboard history are cleared, while players, quiz content, and links remain available.
+
+The quizmaster link contains a secret capability: anyone with it can control or edit the quiz. Bookmark it. Created quizzes also appear in this browser's recent games; clearing browser data removes that shortcut. Player sessions are stored on their devices so they can reconnect. Names, scores, and the player link are visible to participants; don't use sensitive names. Correct answers and future steps are not sent to players before they are revealed. Critters avatars are generated locally with DiceBear (CC0), without sending names to an avatar service.
+
+Quiz updates use API Gateway WebSockets and Lambda, with DynamoDB as the authoritative store. Clients reconnect and refresh state after interruptions and periodically reconcile over HTTP. The server enforces the deadline and score; if nobody is connected, a timed-out question is finalized on the next request. Local development uses a local WebSocket server and the same persistent local store. Quizzes expire after 365 days without activity, subject to asynchronous DynamoDB TTL deletion and the same backup and log retention caveats as bingo.
 
 ## Music and external services
 

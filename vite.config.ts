@@ -10,6 +10,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": { target: process.env.BINGO_API_URL ?? "http://127.0.0.1:8787", changeOrigin: true },
+      "/socket": { target: process.env.BINGO_API_URL ?? "http://127.0.0.1:8787", ws: true },
     },
   },
 });

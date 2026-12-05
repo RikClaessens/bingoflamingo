@@ -80,3 +80,197 @@ it("resets a local game once and rejects a concurrent stale reset", async () => 
     options: game.options,
   });
 });
+
+it("plays a quiz concurrently without exposing answers before reveal", async () => {
+  const clock = vi.spyOn(Date, "now");
+  let now = Date.now();
+  clock.mockImplementation(() => now);
+  try {
+    const created = await handler(
+      event("POST", "/quizzes", {
+        title: "Test quiz",
+        mode: "timed",
+        steps: [
+          {
+            type: "question",
+            question: "Pick B",
+            answers: ["A", "B", "C", "D"],
+            correct: 1,
+            seconds: 30,
+          },
+          { type: "scoreboard" },
+        ],
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const { id, token } = JSON.parse(created.body ?? "{}");
+    const path = `/quizzes/${id}`;
+    const setup = {
+      title: "Updated quiz",
+      mode: "timed",
+      steps: [
+        {
+          type: "question",
+          question: "Pick B",
+          answers: ["A", "B", "C", "D"],
+          correct: 1,
+          seconds: 30,
+        },
+        { type: "scoreboard" },
+      ],
+    };
+    expect((await handler(event("PUT", `${path}/setup`, setup, "wrong"))).statusCode).toBe(403);
+    expect((await handler(event("PUT", `${path}/setup`, setup, token))).statusCode).toBe(200);
+    const playerEvent = (method: string, suffix: string, body: unknown, playerToken: string) => {
+      const request = event(method, `${path}${suffix}`, body);
+      request.headers["x-player-token"] = playerToken;
+      return request;
+    };
+    const joined = await Promise.all([
+      handler(event("POST", `${path}/join`, { name: "One" })),
+      handler(event("POST", `${path}/join`, { name: "Two" })),
+    ]);
+    expect(joined.map((result) => result.statusCode)).toEqual([200, 200]);
+    const [one, two] = joined.map((result) => JSON.parse(result.body ?? "{}").token);
+    expect((await handler(event("POST", `${path}/advance`, {}, "wrong"))).statusCode).toBe(403);
+    expect(
+      (await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby" }, token)))
+        .statusCode,
+    ).toBe(200);
+    expect(
+      (await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby" }, token)))
+        .statusCode,
+    ).toBe(409);
+    expect((await handler(event("PUT", `${path}/setup`, setup, token))).statusCode).toBe(400);
+    const countdown = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(countdown.phase).toBe("countdown");
+    expect(countdown.current).not.toHaveProperty("correct");
+    expect(countdown).not.toHaveProperty("steps");
+    expect(
+      (await handler(playerEvent("POST", "/answer", { choice: 1, step: 1 }, one))).statusCode,
+    ).toBe(409);
+    expect(
+      (await handler(playerEvent("POST", "/answer", { choice: 1, step: 0 }, one))).statusCode,
+    ).toBe(400);
+    now += 4000;
+    const answers = await Promise.all([
+      handler(playerEvent("POST", "/answer", { choice: 1, step: 0 }, one)),
+      handler(playerEvent("POST", "/answer", { choice: 0, step: 0 }, two)),
+    ]);
+    expect(answers.map((result) => result.statusCode)).toEqual([200, 200]);
+    const results = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(results).toMatchObject({ phase: "results", distribution: [1, 1, 0, 0] });
+    expect(results.current).not.toHaveProperty("correct");
+    expect(results.players[0]).not.toHaveProperty("score");
+    expect(
+      (await handler(playerEvent("POST", "/answer", { choice: 1, step: 0 }, one))).statusCode,
+    ).toBe(400);
+    expect(
+      (await handler(event("POST", `${path}/advance`, { step: 0, phase: "results" }, token)))
+        .statusCode,
+    ).toBe(200);
+    const reveal = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(reveal.current.correct).toBe(1);
+    expect(
+      reveal.players
+        .map((player: { score: number }) => player.score)
+        .sort((a: number, b: number) => b - a),
+    ).toEqual([967, 0]);
+    expect(
+      (await handler(event("POST", `${path}/advance`, { step: 0, phase: "reveal" }, token)))
+        .statusCode,
+    ).toBe(200);
+    const scoreboard = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(scoreboard.current.type).toBe("scoreboard");
+    expect(scoreboard.scoreboard).toMatchObject({ previous: [], startedAt: now });
+    expect(
+      scoreboard.scoreboard.current
+        .map((player: { score: number }) => player.score)
+        .sort((a: number, b: number) => b - a),
+    ).toEqual([967, 0]);
+    expect(
+      (await handler(event("POST", `${path}/reset`, { version: scoreboard.version }))).statusCode,
+    ).toBe(403);
+    const resets = await Promise.all([
+      handler(event("POST", `${path}/reset`, { version: scoreboard.version }, token)),
+      handler(event("POST", `${path}/reset`, { version: scoreboard.version }, token)),
+    ]);
+    expect(resets.map((result) => result.statusCode).sort()).toEqual([200, 409]);
+    const reset = JSON.parse((await handler(playerEvent("GET", "", {}, one))).body ?? "{}");
+    expect(reset).toMatchObject({ phase: "lobby", step: -1, round: 1, answered: 0 });
+    expect(reset.me).toBeDefined();
+    expect(reset).not.toHaveProperty("scoreboard");
+    const host = JSON.parse((await handler(event("GET", path, {}, token))).body ?? "{}");
+    expect(host.players.map((player: { score: number }) => player.score)).toEqual([0, 0]);
+    expect(
+      (await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby" }, token)))
+        .statusCode,
+    ).toBe(409);
+    expect(
+      (
+        await handler(
+          event("POST", `${path}/advance`, { step: -1, phase: "lobby", round: 1 }, token),
+        )
+      ).statusCode,
+    ).toBe(200);
+    now += 4000;
+    expect(
+      (await handler(playerEvent("POST", "/answer", { choice: 1, step: 0, round: 0 }, one)))
+        .statusCode,
+    ).toBe(409);
+    expect(
+      (await handler(playerEvent("POST", "/answer", { choice: 1, step: 0, round: 1 }, one)))
+        .statusCode,
+    ).toBe(200);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("accepts a burst of simultaneous player answers without losing scores", async () => {
+  const clock = vi.spyOn(Date, "now");
+  let now = Date.now();
+  clock.mockImplementation(() => now);
+  try {
+    const created = await handler(
+      event("POST", "/quizzes", {
+        title: "Crowd",
+        mode: "correct",
+        steps: [
+          {
+            type: "question",
+            question: "Pick A",
+            answers: ["A", "B", "C", "D"],
+            correct: 0,
+            seconds: 30,
+          },
+        ],
+      }),
+    );
+    const { id, token } = JSON.parse(created.body ?? "{}");
+    const path = `/quizzes/${id}`;
+    const players = await Promise.all(
+      Array.from({ length: 100 }, (_, i) =>
+        handler(event("POST", `${path}/join`, { name: `Player ${i}` })),
+      ),
+    );
+    expect(players.every((result) => result.statusCode === 200)).toBe(true);
+    await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby" }, token));
+    now += 4000;
+    const responses = await Promise.all(
+      players.map((result) => {
+        const request = event("POST", `${path}/answer`, { choice: 0, step: 0 });
+        request.headers["x-player-token"] = JSON.parse(result.body ?? "{}").token;
+        return handler(request);
+      }),
+    );
+    expect(responses.every((result) => result.statusCode === 200)).toBe(true);
+    const result = JSON.parse((await handler(event("GET", path, {}, token))).body ?? "{}");
+    expect(result.phase).toBe("results");
+    expect(
+      result.players.reduce((sum: number, player: { score: number }) => sum + player.score, 0),
+    ).toBe(100);
+  } finally {
+    clock.mockRestore();
+  }
+});

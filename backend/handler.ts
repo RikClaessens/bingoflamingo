@@ -21,6 +21,8 @@ import {
 } from "../shared/game.ts";
 import { LocalStore } from "./local-store.ts";
 import { spotifyPlaylist } from "./spotify.ts";
+import { quizApi, type StoredQuiz } from "./quiz-api.ts";
+import { publishQuiz } from "./quiz-realtime.ts";
 
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const ses = new SESv2Client({});
@@ -142,6 +144,54 @@ export async function handler(
   const path = event.rawPath.replace(/^\/api/, "");
   try {
     const body: unknown = event.body ? JSON.parse(event.body) : {};
+    if (path === "/quiz-config" && method === "GET") {
+      return json(200, { websocketUrl: process.env.WEBSOCKET_URL ?? null });
+    }
+    if (path === "/quizzes" || path.startsWith("/quizzes/")) {
+      return await quizApi(event, body, {
+        get: async (pk) => {
+          const result = await send(
+            new GetCommand({
+              TableName: table,
+              Key: { pk, sk: "META" },
+              ConsistentRead: true,
+            }),
+          );
+          return result.Item as StoredQuiz | undefined;
+        },
+        put: async (item) => {
+          await send(
+            new PutCommand({
+              TableName: table,
+              Item: item,
+              ConditionExpression: "attribute_not_exists(pk)",
+            }),
+          );
+        },
+        update: async (pk, version, game, expiresAt) => {
+          await send(
+            new UpdateCommand({
+              TableName: table,
+              Key: { pk, sk: "META" },
+              UpdateExpression: "SET game = :game, expiresAt = :expires",
+              ConditionExpression: "game.version = :version",
+              ExpressionAttributeValues: {
+                ":game": game,
+                ":expires": expiresAt,
+                ":version": version,
+              },
+            }),
+          );
+        },
+        notify: async (id) => {
+          try {
+            await publishQuiz(id);
+          } catch (error) {
+            console.error("Quiz notification failed", error);
+          }
+        },
+      });
+    }
     if (method === "POST" && path === "/games") {
       const input = createGameSchema.parse(body);
       const id = randomUUID();

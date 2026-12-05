@@ -3,7 +3,10 @@ import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-
 import type { Construct } from "constructs";
 import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as api from "aws-cdk-lib/aws-apigatewayv2";
-import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import {
+  HttpLambdaIntegration,
+  WebSocketLambdaIntegration,
+} from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
@@ -61,6 +64,35 @@ export class BingoStack extends Stack {
       }),
     });
     table.grantReadWriteData(backend);
+    const realtime = new NodejsFunction(this, "QuizRealtime", {
+      entry: resolve("backend/quiz-realtime.ts"),
+      handler: "websocketHandler",
+      runtime: lambda.Runtime.NODEJS_26_X,
+      architecture: lambda.Architecture.ARM_64,
+      environment: { TABLE_NAME: table.tableName },
+      bundling: { minify: true, sourceMap: true, externalModules: [], forceDockerBundling: false },
+      logGroup: new logs.LogGroup(this, "QuizRealtimeLogs", {
+        retention: logs.RetentionDays.ONE_MONTH,
+        removalPolicy: RemovalPolicy.DESTROY,
+      }),
+    });
+    table.grantReadWriteData(realtime);
+    const wsIntegration = new WebSocketLambdaIntegration("QuizSocketIntegration", realtime);
+    const socket = new api.WebSocketApi(this, "QuizSocket", {
+      connectRouteOptions: { integration: wsIntegration },
+      disconnectRouteOptions: { integration: wsIntegration },
+    });
+    socket.addRoute("subscribe", { integration: wsIntegration });
+    const socketStage = new api.WebSocketStage(this, "QuizSocketStage", {
+      webSocketApi: socket,
+      stageName: "live",
+      autoDeploy: true,
+    });
+    socketStage.grantManagementApiAccess(backend);
+    socketStage.grantManagementApiAccess(realtime);
+    backend.addEnvironment("WEBSOCKET_URL", socketStage.url);
+    backend.addEnvironment("WEBSOCKET_MANAGEMENT_URL", socketStage.callbackUrl);
+    realtime.addEnvironment("WEBSOCKET_MANAGEMENT_URL", socketStage.callbackUrl);
     backend.addToRolePolicy(
       new iam.PolicyStatement({
         actions: ["ssm:GetParameter"],
@@ -100,6 +132,16 @@ export class BingoStack extends Stack {
       methods: [api.HttpMethod.POST],
       integration: new HttpLambdaIntegration("Spotify", backend),
     });
+    const quizzes = http.addRoutes({
+      path: "/api/quizzes",
+      methods: [api.HttpMethod.POST],
+      integration: new HttpLambdaIntegration("CreateQuiz", backend),
+    });
+    const quizRoutes = http.addRoutes({
+      path: "/api/quizzes/{proxy+}",
+      methods: [api.HttpMethod.GET, api.HttpMethod.POST, api.HttpMethod.PUT],
+      integration: new HttpLambdaIntegration("QuizRoutes", backend),
+    });
     http.addRoutes({
       path: "/api/{proxy+}",
       methods: [api.HttpMethod.ANY],
@@ -107,13 +149,24 @@ export class BingoStack extends Stack {
     });
     const stage = http.defaultStage?.node.defaultChild;
     if (stage instanceof api.CfnStage) {
-      stage.node.addDependency(...create, ...feedback, ...youtube, ...spotify);
+      stage.node.addDependency(
+        ...create,
+        ...feedback,
+        ...youtube,
+        ...spotify,
+        ...quizzes,
+        ...quizRoutes,
+      );
       stage.defaultRouteSettings = { throttlingBurstLimit: 200, throttlingRateLimit: 100 };
       stage.routeSettings = {
         "POST /api/games": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
         "POST /api/feedback": { ThrottlingBurstLimit: 3, ThrottlingRateLimit: 1 },
         "POST /api/youtube": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
         "POST /api/spotify": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
+        "POST /api/quizzes": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
+        "GET /api/quizzes/{proxy+}": { ThrottlingBurstLimit: 600, ThrottlingRateLimit: 400 },
+        "POST /api/quizzes/{proxy+}": { ThrottlingBurstLimit: 300, ThrottlingRateLimit: 200 },
+        "PUT /api/quizzes/{proxy+}": { ThrottlingBurstLimit: 5, ThrottlingRateLimit: 2 },
       };
     }
     const rewrite = new cloudfront.Function(this, "SpaRouting", {
@@ -136,8 +189,7 @@ export class BingoStack extends Stack {
           override: true,
         },
         contentSecurityPolicy: {
-          contentSecurityPolicy:
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+          contentSecurityPolicy: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://${socket.apiId}.execute-api.${this.region}.${this.urlSuffix}; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
           override: true,
         },
       },
