@@ -2,6 +2,14 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { ZodError } from "zod";
 
 const translations = {
+  "Welcome, Quizmaster!": "Welkom, quizmaster!",
+  "The flamingo is happy you're here. Which game are you playing today?":
+    "De flamingo is blij dat je er bent. Welk spel speel je vandaag?",
+  "Numbers, words or music. Make every card a party.":
+    "Getallen, woorden of muziek. Maak van elke kaart een feestje.",
+  "Big questions, quick answers and a little friendly competition.":
+    "Grote vragen, snelle antwoorden en een beetje gezellige competitie.",
+  "Create a bingo": "Maak een bingo",
   "Choose your game": "Kies je spel",
   Bingo: "Bingo",
   Quiz: "Quiz",

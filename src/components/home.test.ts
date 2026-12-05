@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { LanguageProvider } from "../lib/language";
-import { Home } from "./home";
+import { BingoCreate, Home } from "./home";
 import { api } from "../lib/api";
 import { createGameSchema } from "../../shared/game";
 
@@ -47,7 +47,8 @@ it("offers quiz creation and restores saved quizmaster links", async () => {
     expect(container.querySelector('a[href="/q/abcdefgh/host#secret"]')?.textContent).toContain(
       "Trivia",
     );
-    expect(container.querySelector('a[href="#create"]')?.textContent).toContain("Bingo");
+    expect(container.querySelector('a[href="/bingo/create"]')?.textContent).toContain("Bingo");
+    expect(container.querySelector("form")).toBeNull();
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -65,7 +66,7 @@ it.each(["spotify", "youtube"] as const)(
     const root = createRoot(container);
     try {
       await act(async () =>
-        root.render(createElement(LanguageProvider, null, createElement(Home))),
+        root.render(createElement(LanguageProvider, null, createElement(BingoCreate))),
       );
       const music = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
         (button) => button.textContent === "Music bingo",
@@ -150,7 +151,7 @@ it.each(["spotify", "youtube"] as const)(
     const root = createRoot(container);
     try {
       await act(async () =>
-        root.render(createElement(LanguageProvider, null, createElement(Home))),
+        root.render(createElement(LanguageProvider, null, createElement(BingoCreate))),
       );
       const buttons = () => Array.from(container.querySelectorAll<HTMLButtonElement>("button"));
       const music = buttons().find((button) => button.textContent === "Music bingo");
@@ -252,7 +253,7 @@ it.each(["success", "failure"] as const)(
     const root = createRoot(container);
     try {
       await act(async () =>
-        root.render(createElement(LanguageProvider, null, createElement(Home))),
+        root.render(createElement(LanguageProvider, null, createElement(BingoCreate))),
       );
       const buttons = () => Array.from(container.querySelectorAll<HTMLButtonElement>("button"));
       const music = buttons().find((button) => button.textContent === "Music bingo");

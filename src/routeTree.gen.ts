@@ -14,6 +14,7 @@ import { Route as GameIdRouteImport } from './routes/$gameId'
 import { Route as GameIdIndexRouteImport } from './routes/$gameId.index'
 import { Route as GameIdOrganizeRouteImport } from './routes/$gameId.organize'
 import { Route as GameIdPlayersRouteImport } from './routes/$gameId.players'
+import { Route as BingoCreateRouteImport } from './routes/bingo.create'
 import { Route as QQuizIdRouteImport } from './routes/q.$quizId'
 import { Route as QuizCreateRouteImport } from './routes/quiz.create'
 import { Route as GameIdCardsCardRouteImport } from './routes/$gameId.cards.$card'
@@ -45,6 +46,11 @@ const GameIdPlayersRoute = GameIdPlayersRouteImport.update({
   id: '/players',
   path: '/players',
   getParentRoute: () => GameIdRoute,
+} as any)
+const BingoCreateRoute = BingoCreateRouteImport.update({
+  id: '/bingo/create',
+  path: '/bingo/create',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const QQuizIdRoute = QQuizIdRouteImport.update({
   id: '/q/$quizId',
@@ -82,6 +88,7 @@ export interface FileRoutesByFullPath {
   '/$gameId': typeof GameIdRouteWithChildren
   '/$gameId/organize': typeof GameIdOrganizeRoute
   '/$gameId/players': typeof GameIdPlayersRoute
+  '/bingo/create': typeof BingoCreateRoute
   '/q/$quizId': typeof QQuizIdRoute
   '/quiz/create': typeof QuizCreateRoute
   '/$gameId/': typeof GameIdIndexRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$gameId/organize': typeof GameIdOrganizeRoute
   '/$gameId/players': typeof GameIdPlayersRoute
+  '/bingo/create': typeof BingoCreateRoute
   '/q/$quizId': typeof QQuizIdRoute
   '/quiz/create': typeof QuizCreateRoute
   '/$gameId': typeof GameIdIndexRoute
@@ -108,6 +116,7 @@ export interface FileRoutesById {
   '/$gameId': typeof GameIdRouteWithChildren
   '/$gameId/organize': typeof GameIdOrganizeRoute
   '/$gameId/players': typeof GameIdPlayersRoute
+  '/bingo/create': typeof BingoCreateRoute
   '/q/$quizId': typeof QQuizIdRoute
   '/quiz/create': typeof QuizCreateRoute
   '/$gameId/': typeof GameIdIndexRoute
@@ -123,6 +132,7 @@ export interface FileRouteTypes {
     | '/$gameId'
     | '/$gameId/organize'
     | '/$gameId/players'
+    | '/bingo/create'
     | '/q/$quizId'
     | '/quiz/create'
     | '/$gameId/'
@@ -135,6 +145,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$gameId/organize'
     | '/$gameId/players'
+    | '/bingo/create'
     | '/q/$quizId'
     | '/quiz/create'
     | '/$gameId'
@@ -148,6 +159,7 @@ export interface FileRouteTypes {
     | '/$gameId'
     | '/$gameId/organize'
     | '/$gameId/players'
+    | '/bingo/create'
     | '/q/$quizId'
     | '/quiz/create'
     | '/$gameId/'
@@ -160,6 +172,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   GameIdRoute: typeof GameIdRouteWithChildren
+  BingoCreateRoute: typeof BingoCreateRoute
   QQuizIdRoute: typeof QQuizIdRoute
   QuizCreateRoute: typeof QuizCreateRoute
   QQuizIdEditRoute: typeof QQuizIdEditRoute
@@ -203,6 +216,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$gameId/players'
       preLoaderRoute: typeof GameIdPlayersRouteImport
       parentRoute: typeof GameIdRoute
+    }
+    '/bingo/create': {
+      id: '/bingo/create'
+      path: '/bingo/create'
+      fullPath: '/bingo/create'
+      preLoaderRoute: typeof BingoCreateRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/q/$quizId': {
       id: '/q/$quizId'
@@ -269,6 +289,7 @@ const GameIdRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   GameIdRoute: GameIdRouteWithChildren,
+  BingoCreateRoute: BingoCreateRoute,
   QQuizIdRoute: QQuizIdRoute,
   QuizCreateRoute: QuizCreateRoute,
   QQuizIdEditRoute: QQuizIdEditRoute,

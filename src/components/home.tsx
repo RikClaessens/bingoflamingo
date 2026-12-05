@@ -182,18 +182,7 @@ function PlaylistImporting() {
   );
 }
 export function Home() {
-  const { t, errorMessage } = useLanguage();
-  const [title, setTitle] = useState("");
-  const [type, setType] = useState<CreateGame["type"]>("numbers");
-  const [size, setSize] = useState<4 | 5 | 6>(4);
-  const [options, setOptions] = useState("");
-  const [names, setNames] = useState("");
-  const [url, setUrl] = useState("");
-  const [songs, setSongs] = useState<ImportedSong[] | null>(null);
-  const [error, setError] = useState("");
-  const [importing, setImporting] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const busy = importing || creating;
+  const { t } = useLanguage();
   const [saved, setSaved] = useState(() => {
     try {
       return { games: savedGames(), quizzes: savedQuizzes(), failed: false };
@@ -211,6 +200,94 @@ export function Home() {
     localStorage.setItem(quizKey, JSON.stringify(quizzes));
     setSaved((current) => ({ ...current, quizzes, failed: false }));
   }
+  return (
+    <>
+      <section className="hero home-hero">
+        <div className="hero-inner">
+          <div>
+            <h1>{t("Welcome, Quizmaster!")}</h1>
+            <p className="hero-sub">
+              {t("The flamingo is happy you're here. Which game are you playing today?")}
+            </p>
+          </div>
+          <img src="/flamingo.png" alt="" />
+        </div>
+      </section>
+      <div className="container">
+        <div className="home-modes">
+          <a className="home-mode home-mode-bingo" href="/bingo/create">
+            <div className="home-mode-art bingo-art" aria-hidden="true">
+              <span className="bingo-ball bingo-ball-one">7</span>
+              <span className="bingo-ball bingo-ball-two">24</span>
+              <span className="bingo-ball bingo-ball-three">B</span>
+              <span className="bingo-ball bingo-ball-four">42</span>
+              <span className="bingo-ball bingo-ball-music">
+                <Music2 size={28} />
+              </span>
+              <span className="bingo-sparkle">✦</span>
+            </div>
+            <div className="home-mode-copy">
+              <h2>{t("Bingo")}</h2>
+              <p>{t("Numbers, words or music. Make every card a party.")}</p>
+              <span className="home-mode-action">
+                {t("Create a bingo")} <ArrowRight size={20} aria-hidden="true" />
+              </span>
+            </div>
+          </a>
+          <a className="home-mode home-mode-quiz" href="/quiz/create">
+            <div className="home-mode-art quiz-art" aria-hidden="true">
+              <span className="quiz-mark quiz-mark-one">?</span>
+              <span className="quiz-mark quiz-mark-two">?</span>
+              <span className="quiz-buzzer">
+                <span />
+              </span>
+              <span className="quiz-sparkle">✦</span>
+            </div>
+            <div className="home-mode-copy">
+              <h2>{t("Quiz")}</h2>
+              <p>{t("Big questions, quick answers and a little friendly competition.")}</p>
+              <span className="home-mode-action">
+                {t("Create a quiz")} <ArrowRight size={20} aria-hidden="true" />
+              </span>
+            </div>
+          </a>
+        </div>
+        {saved.failed && (
+          <p className="error" role="alert">
+            {t("Your browser could not save this game. Bookmark your organizer link.")}
+          </p>
+        )}
+        {(saved.games.length > 0 || saved.quizzes.length > 0) && (
+          <section className="saved">
+            <h2>{t("Your games")}</h2>
+            <div className="saved-list">
+              {saved.games.map((game) => (
+                <RecentGame game={game} key={game.id} onRemove={removeRecent} />
+              ))}
+              {saved.quizzes.map((quiz) => (
+                <RecentGame game={quiz} key={quiz.id} quiz onRemove={removeRecentQuiz} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function BingoCreate() {
+  const { t, errorMessage } = useLanguage();
+  const [title, setTitle] = useState("");
+  const [type, setType] = useState<CreateGame["type"]>("numbers");
+  const [size, setSize] = useState<4 | 5 | 6>(4);
+  const [options, setOptions] = useState("");
+  const [names, setNames] = useState("");
+  const [url, setUrl] = useState("");
+  const [songs, setSongs] = useState<ImportedSong[] | null>(null);
+  const [error, setError] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const busy = importing || creating;
   const lines = (text: string) =>
     text
       .split(/\r?\n/)
@@ -319,251 +396,212 @@ export function Home() {
     }
   }
   return (
-    <>
-      <section className="hero">
-        <div className="hero-inner">
+    <div className="container">
+      <section id="create" className="panel create-panel">
+        <div className="section-title">
+          <span className="badge" aria-hidden="true">
+            <span>✦</span>
+          </span>
           <div>
-            <h1>{t("Choose your game")}</h1>
-            <p className="hero-sub">{t("A little party in every card.")}</p>
-            <div className="choice-row">
-              <a className="primary" href="#create">
-                {t("Bingo")} <ArrowRight size={18} />
-              </a>
-              <a className="secondary" href="/quiz/create">
-                {t("Quiz")} <ArrowRight size={18} />
-              </a>
-            </div>
+            <h2>{t("Create a game")}</h2>
+            <p>{t("A little party in every card.")}</p>
           </div>
-          <img src="/flamingo.png" alt="" />
         </div>
-      </section>
-      <div className="container">
-        {saved.failed && (
-          <p className="error" role="alert">
-            {t("Your browser could not save this game. Bookmark your organizer link.")}
-          </p>
-        )}
-        {(saved.games.length > 0 || saved.quizzes.length > 0) && (
-          <section className="saved">
-            <h2>{t("Your games")}</h2>
-            <div className="saved-list">
-              {saved.games.map((game) => (
-                <RecentGame game={game} key={game.id} onRemove={removeRecent} />
-              ))}
-              {saved.quizzes.map((quiz) => (
-                <RecentGame game={quiz} key={quiz.id} quiz onRemove={removeRecentQuiz} />
-              ))}
-            </div>
-          </section>
-        )}
-        <section id="create" className="panel create-panel">
-          <div className="section-title">
-            <span className="badge" aria-hidden="true">
-              <span>✦</span>
-            </span>
-            <div>
-              <h2>{t("Create a game")}</h2>
-              <p>{t("A little party in every card.")}</p>
-            </div>
-          </div>
-          <form className="stack" onSubmit={create}>
-            <label>
-              {t("Game name")}
-              <input
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                maxLength={80}
-                required
-              />
-            </label>
-            <fieldset>
-              <legend>{t("Game type")}</legend>
-              <div className="choice-row">
-                {(
-                  [
-                    ["numbers", "Numbers"],
-                    ["free", "Your own words"],
-                    ["youtube", "Music bingo"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    type="button"
-                    className={`choice ${(value === "youtube" ? music : type === value) ? "selected" : ""}`}
-                    aria-pressed={value === "youtube" ? music : type === value}
-                    disabled={busy}
-                    onClick={() => changeType(value === "youtube" && music ? type : value)}
-                    key={value}
-                  >
-                    {value === "numbers" && <Hash size={16} aria-hidden="true" />}
-                    {value === "free" && <Text size={16} aria-hidden="true" />}
-                    {value === "youtube" && <Music2 size={16} aria-hidden="true" />}
-                    {t(label)}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>{t("Card size")}</legend>
-              <div className="choice-row">
-                {([4, 5, 6] as const).map((value) => (
-                  <button
-                    type="button"
-                    key={value}
-                    className={`choice ${size === value ? "selected" : ""}`}
-                    aria-pressed={size === value}
-                    onClick={() => setSize(value)}
-                  >
-                    {value} × {value}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            {type === "free" && (
-              <label>
-                {t("Options, one per line")}{" "}
-                <small>
-                  {t("At least {count} unique options", { count: minimumOptions(size) })}
-                </small>
-                <textarea
-                  rows={7}
-                  value={options}
-                  onChange={(event) => setOptions(event.target.value)}
-                />
-              </label>
-            )}
-            {music && (
-              <div className="stack">
-                <p>
-                  {t(
-                    "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.",
-                  )}{" "}
-                  {t("At least {count} unique options", { count: minimumOptions(size) })}
-                </p>
-                <label>
-                  {t("Playlist URL")}
-                  <input
-                    type="url"
-                    value={url}
-                    disabled={busy}
-                    onChange={(event) => {
-                      setUrl(event.target.value);
-                      setSongs(null);
-                    }}
-                  />
-                </label>
+        <form className="stack" onSubmit={create}>
+          <label>
+            {t("Game name")}
+            <input
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              maxLength={80}
+              required
+            />
+          </label>
+          <fieldset>
+            <legend>{t("Game type")}</legend>
+            <div className="choice-row">
+              {(
+                [
+                  ["numbers", "Numbers"],
+                  ["free", "Your own words"],
+                  ["youtube", "Music bingo"],
+                ] as const
+              ).map(([value, label]) => (
                 <button
                   type="button"
-                  className="secondary import-button"
+                  className={`choice ${(value === "youtube" ? music : type === value) ? "selected" : ""}`}
+                  aria-pressed={value === "youtube" ? music : type === value}
                   disabled={busy}
-                  onClick={importPlaylist}
+                  onClick={() => changeType(value === "youtube" && music ? type : value)}
+                  key={value}
                 >
-                  <Download size={18} aria-hidden="true" />
-                  {importing ? t("Importing…") : t("Import playlist")}
+                  {value === "numbers" && <Hash size={16} aria-hidden="true" />}
+                  {value === "free" && <Text size={16} aria-hidden="true" />}
+                  {value === "youtube" && <Music2 size={16} aria-hidden="true" />}
+                  {t(label)}
                 </button>
-                {importing && <PlaylistImporting />}
-                {songs !== null && (
-                  <>
-                    <p className="import-success" role="status">
-                      <span className="import-success-icon" aria-hidden="true">
-                        <Check size={18} strokeWidth={3} />
-                      </span>
-                      {t("{count} songs ready in playlist order.", {
-                        count: importedOptions.length,
-                      })}
-                    </p>
-                    {type === "spotify" && spotifyId && <SpotifyLink playlistId={spotifyId} />}
-                    <p className="import-edit-help">
-                      {t(
-                        "Edit or remove songs below. Skip removed songs when playing your playlist.",
-                      )}
-                    </p>
-                    <details className="imported-songs">
-                      <summary>
-                        <span className="imported-songs-heading">
-                          <ListMusic size={19} aria-hidden="true" />
-                          {t("Imported songs")}
-                        </span>
-                        <span className="imported-songs-count" aria-hidden="true">
-                          {importedOptions.length}
-                        </span>
-                        <ChevronDown
-                          className="imported-songs-chevron"
-                          size={19}
-                          aria-hidden="true"
-                        />
-                      </summary>
-                      <ol className="playlist-preview">
-                        {songs.map((song, index) => (
-                          <li key={song.key}>
-                            <div className="playlist-song">
-                              <input
-                                aria-label={t("Song {count} label", { count: index + 1 })}
-                                value={song.label}
-                                maxLength={160}
-                                disabled={busy}
-                                onKeyDown={(event) => {
-                                  if (event.key === "Enter") event.preventDefault();
-                                }}
-                                onChange={(event) => {
-                                  const label = event.target.value;
-                                  setSongs(
-                                    (current) =>
-                                      current?.map((item) =>
-                                        item.key === song.key ? { ...item, label } : item,
-                                      ) ?? null,
-                                  );
-                                }}
-                              />
-                              <button
-                                className="playlist-song-remove"
-                                type="button"
-                                disabled={busy}
-                                aria-label={t("Remove song {count}", { count: index + 1 })}
-                                onClick={(event) => {
-                                  const row = event.currentTarget.closest("li");
-                                  const adjacent =
-                                    row?.nextElementSibling ?? row?.previousElementSibling;
-                                  const target =
-                                    adjacent?.querySelector<HTMLInputElement>("input") ??
-                                    row?.closest("details")?.querySelector<HTMLElement>("summary");
-                                  target?.focus({ preventScroll: true });
-                                  setSongs(
-                                    (current) =>
-                                      current?.filter((item) => item.key !== song.key) ?? null,
-                                  );
-                                }}
-                              >
-                                <Trash2 size={17} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </li>
-                        ))}
-                      </ol>
-                    </details>
-                    {songError && (
-                      <p className="error" role="status">
-                        {songError}
-                      </p>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{t("Card size")}</legend>
+            <div className="choice-row">
+              {([4, 5, 6] as const).map((value) => (
+                <button
+                  type="button"
+                  key={value}
+                  className={`choice ${size === value ? "selected" : ""}`}
+                  aria-pressed={size === value}
+                  onClick={() => setSize(value)}
+                >
+                  {value} × {value}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {type === "free" && (
             <label>
-              {t("Player names, one per line (optional)")}
-              <textarea rows={4} value={names} onChange={(event) => setNames(event.target.value)} />
+              {t("Options, one per line")}{" "}
+              <small>{t("At least {count} unique options", { count: minimumOptions(size) })}</small>
+              <textarea
+                rows={7}
+                value={options}
+                onChange={(event) => setOptions(event.target.value)}
+              />
             </label>
-            {error && (
-              <p role="alert" className="error">
-                {error}
+          )}
+          {music && (
+            <div className="stack">
+              <p>
+                {t(
+                  "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.",
+                )}{" "}
+                {t("At least {count} unique options", { count: minimumOptions(size) })}
               </p>
-            )}
-            <button className="primary" disabled={busy || (music && !!songError)}>
-              {creating ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
-            </button>
-          </form>
-        </section>
-      </div>
-    </>
+              <label>
+                {t("Playlist URL")}
+                <input
+                  type="url"
+                  value={url}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setUrl(event.target.value);
+                    setSongs(null);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="secondary import-button"
+                disabled={busy}
+                onClick={importPlaylist}
+              >
+                <Download size={18} aria-hidden="true" />
+                {importing ? t("Importing…") : t("Import playlist")}
+              </button>
+              {importing && <PlaylistImporting />}
+              {songs !== null && (
+                <>
+                  <p className="import-success" role="status">
+                    <span className="import-success-icon" aria-hidden="true">
+                      <Check size={18} strokeWidth={3} />
+                    </span>
+                    {t("{count} songs ready in playlist order.", {
+                      count: importedOptions.length,
+                    })}
+                  </p>
+                  {type === "spotify" && spotifyId && <SpotifyLink playlistId={spotifyId} />}
+                  <p className="import-edit-help">
+                    {t(
+                      "Edit or remove songs below. Skip removed songs when playing your playlist.",
+                    )}
+                  </p>
+                  <details className="imported-songs">
+                    <summary>
+                      <span className="imported-songs-heading">
+                        <ListMusic size={19} aria-hidden="true" />
+                        {t("Imported songs")}
+                      </span>
+                      <span className="imported-songs-count" aria-hidden="true">
+                        {importedOptions.length}
+                      </span>
+                      <ChevronDown
+                        className="imported-songs-chevron"
+                        size={19}
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <ol className="playlist-preview">
+                      {songs.map((song, index) => (
+                        <li key={song.key}>
+                          <div className="playlist-song">
+                            <input
+                              aria-label={t("Song {count} label", { count: index + 1 })}
+                              value={song.label}
+                              maxLength={160}
+                              disabled={busy}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter") event.preventDefault();
+                              }}
+                              onChange={(event) => {
+                                const label = event.target.value;
+                                setSongs(
+                                  (current) =>
+                                    current?.map((item) =>
+                                      item.key === song.key ? { ...item, label } : item,
+                                    ) ?? null,
+                                );
+                              }}
+                            />
+                            <button
+                              className="playlist-song-remove"
+                              type="button"
+                              disabled={busy}
+                              aria-label={t("Remove song {count}", { count: index + 1 })}
+                              onClick={(event) => {
+                                const row = event.currentTarget.closest("li");
+                                const adjacent =
+                                  row?.nextElementSibling ?? row?.previousElementSibling;
+                                const target =
+                                  adjacent?.querySelector<HTMLInputElement>("input") ??
+                                  row?.closest("details")?.querySelector<HTMLElement>("summary");
+                                target?.focus({ preventScroll: true });
+                                setSongs(
+                                  (current) =>
+                                    current?.filter((item) => item.key !== song.key) ?? null,
+                                );
+                              }}
+                            >
+                              <Trash2 size={17} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                  {songError && (
+                    <p className="error" role="status">
+                      {songError}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <label>
+            {t("Player names, one per line (optional)")}
+            <textarea rows={4} value={names} onChange={(event) => setNames(event.target.value)} />
+          </label>
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <button className="primary" disabled={busy || (music && !!songError)}>
+            {creating ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
+          </button>
+        </form>
+      </section>
+    </div>
   );
 }

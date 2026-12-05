@@ -43,7 +43,7 @@ Each card sends a heartbeat every 10 seconds. A card is considered offline after
 
 ## Quiz
 
-Choose **Quiz** on the homepage. Add and reorder up to 50 steps, including questions, title slides, and scoreboards. New questions show a scoreboard afterwards by default; turn this off per question if desired. The last question never has a scoreboard, even when title slides follow it. Existing quizzes keep their other scoreboard placement. Each question has four answers, one correct answer, and a 5–300 second limit (30 seconds by default). You can edit the quiz while it is in the lobby; once started its steps are locked.
+Choose **Bingo** or **Quiz** on the homepage to open the corresponding creation page. For a quiz, add and reorder up to 50 steps, including questions, title slides, and scoreboards. New questions show a scoreboard afterwards by default; turn this off per question if desired. The last question never has a scoreboard, even when title slides follow it. Existing quizzes keep their other scoreboard placement. Each question has four answers, one correct answer, and a 5–300 second limit (30 seconds by default). You can edit the quiz while it is in the lobby; once started its steps are locked.
 
 Open the quizmaster link to control the game, and open the separate big-screen link on a shared display. Players join at the short `/q/` link with a name on their own phones. The lobby shows players whose devices have checked in within the last 25 seconds. Up to 100 players can join. A player joining during a question can answer it; an unanswered player who goes offline stops holding up the question after 25 seconds.
 
