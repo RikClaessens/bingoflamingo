@@ -152,7 +152,7 @@ it("plays a quiz concurrently without exposing answers before reveal", async () 
     expect(
       (await handler(playerEvent("POST", "/answer", { choice: 1, step: 0 }, one))).statusCode,
     ).toBe(400);
-    now += 4000;
+    now += 7000;
     const answers = await Promise.all([
       handler(playerEvent("POST", "/answer", { choice: 1, step: 0 }, one)),
       handler(playerEvent("POST", "/answer", { choice: 0, step: 0 }, two)),
@@ -213,7 +213,7 @@ it("plays a quiz concurrently without exposing answers before reveal", async () 
         )
       ).statusCode,
     ).toBe(200);
-    now += 4000;
+    now += 7000;
     expect(
       (await handler(playerEvent("POST", "/answer", { choice: 1, step: 0, round: 0 }, one)))
         .statusCode,
@@ -256,7 +256,7 @@ it("accepts a burst of simultaneous player answers without losing scores", async
     );
     expect(players.every((result) => result.statusCode === 200)).toBe(true);
     await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby" }, token));
-    now += 4000;
+    now += 7000;
     const responses = await Promise.all(
       players.map((result) => {
         const request = event("POST", `${path}/answer`, { choice: 0, step: 0 });

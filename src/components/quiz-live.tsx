@@ -4,7 +4,15 @@ import critters from "@dicebear/styles/critters.json";
 import { Fireworks } from "fireworks-js";
 import { Crown } from "lucide-react";
 import { Dialog } from "radix-ui";
-import type { OrganizerQuiz, PublicQuiz, QuizScoreboard } from "../../shared/quiz";
+import {
+  answersStart,
+  defaultAnswerDelay,
+  maxAnswerDelay,
+  quizAnswerDelay,
+  type OrganizerQuiz,
+  type PublicQuiz,
+  type QuizScoreboard,
+} from "../../shared/quiz";
 import { api } from "../lib/api";
 import { useLanguage } from "../lib/language";
 import { useQuizLive } from "../lib/quiz-live";
@@ -367,7 +375,7 @@ function AnswerResults({ quiz }: { quiz: PublicQuiz }) {
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  if (step?.type !== "question") return null;
+  if (step?.type !== "question" || !step.answers) return null;
   const counts = step.answers.map((_, i) => quiz.distribution?.[i] ?? 0);
   const maxCount = Math.max(1, ...counts);
   return (
@@ -405,6 +413,63 @@ function AnswerResults({ quiz }: { quiz: PublicQuiz }) {
   );
 }
 
+function AnswerDelayControl({
+  value,
+  onChange,
+}: {
+  value: number | null;
+  onChange: (value: number | null) => void;
+}) {
+  const { t } = useLanguage();
+  const [seconds, setSeconds] = useState(Math.max(1, value ?? defaultAnswerDelay));
+  const mode = value === null ? "manual" : value === 0 ? "instant" : "timed";
+  const modes = [
+    ["instant", t("Instant"), 0],
+    ["timed", t("After a delay"), seconds],
+    ["manual", t("Quizmaster"), null],
+  ] as const;
+  return (
+    <section className="panel stack quiz-answer-delay">
+      <h2>{t("Show answers")}</h2>
+      <div className="quiz-segmented" role="radiogroup" aria-label={t("Show answers")}>
+        {modes.map(([key, label, next]) => (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={mode === key}
+            className={mode === key ? "active" : ""}
+            onClick={() => onChange(next)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {mode === "timed" && (
+        <label className="stack">
+          <span>
+            {t("Answers appear after")} <b>{seconds}s</b>
+          </span>
+          <input
+            type="range"
+            min={1}
+            max={maxAnswerDelay}
+            step={1}
+            value={seconds}
+            onChange={(event) => setSeconds(Number(event.target.value))}
+            onPointerUp={() => onChange(seconds)}
+            onKeyUp={() => onChange(seconds)}
+            onBlur={() => onChange(seconds)}
+          />
+        </label>
+      )}
+      {mode === "instant" && <small>{t("Answers appear together with the question.")}</small>}
+      {mode === "manual" && <small>{t("Answers appear when you press “Show answers”.")}</small>}
+      <small>{t("Applies from the next question.")}</small>
+    </section>
+  );
+}
+
 export function QuizHost({ id }: { id: string }) {
   const { t, errorMessage } = useLanguage();
   const [token] = useState(() => window.location.hash.slice(1));
@@ -425,6 +490,28 @@ export function QuizHost({ id }: { id: string }) {
       setActionError(errorMessage(failure));
     } finally {
       setBusy(false);
+    }
+  }
+  async function showAnswers() {
+    setBusy(true);
+    setActionError("");
+    try {
+      await api.showQuizAnswers(id, token);
+      await refresh();
+    } catch (failure) {
+      setActionError(errorMessage(failure));
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function setAnswerDelay(answerDelay: number | null) {
+    setActionError("");
+    try {
+      await api.setQuizAnswerDelay(id, token, answerDelay);
+      await refresh();
+    } catch (failure) {
+      setActionError(errorMessage(failure));
     }
   }
   async function reset(version: number) {
@@ -457,16 +544,17 @@ export function QuizHost({ id }: { id: string }) {
   const current = quiz.steps[quiz.step];
   const upcoming = quiz.steps.slice(quiz.step + 1);
   const visibleUpcoming = expandedSteps ? upcoming : upcoming.slice(0, 5);
+  const start = answersStart(quiz);
+  const answersShown = start !== null && now >= start;
+  const deadline =
+    quiz.phase === "countdown"
+      ? quiz.startsAt
+      : start === null || !answersShown
+        ? start
+        : start + (current?.type === "question" ? current.seconds * 1000 : 0);
   const remaining =
-    current?.type === "question" && quiz.startsAt !== null
-      ? Math.max(
-          0,
-          Math.ceil(
-            ((quiz.phase === "countdown" ? quiz.startsAt : quiz.startsAt + current.seconds * 1000) -
-              now) /
-              1000,
-          ),
-        )
+    current?.type === "question" && deadline !== null
+      ? Math.max(0, Math.ceil((deadline - now) / 1000))
       : 0;
   const joinUrl = `${location.origin}/q/${id}`;
   return (
@@ -516,7 +604,21 @@ export function QuizHost({ id }: { id: string }) {
             <>
               <h3>{current.question}</h3>
               {(quiz.phase === "question" || quiz.phase === "countdown") && (
-                <strong>{remaining}s</strong>
+                <strong>
+                  {quiz.phase === "question" && start === null
+                    ? t("Answers are hidden")
+                    : `${remaining}s`}
+                </strong>
+              )}
+              {(quiz.phase === "question" || quiz.phase === "countdown") && start === null && (
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => void showAnswers()}
+                >
+                  {t("Show answers")}
+                </button>
               )}
               <div className="quiz-host-answers">
                 {current.answers.map((answer, i) => (
@@ -606,6 +708,10 @@ export function QuizHost({ id }: { id: string }) {
             </Dialog.Portal>
           </Dialog.Root>
         </section>
+        <AnswerDelayControl
+          value={quizAnswerDelay(quiz)}
+          onChange={(value) => void setAnswerDelay(value)}
+        />
         <section className="panel stack">
           <h2>{t("Scoreboard")}</h2>
           <Leaderboard players={quiz.players} compact />
@@ -660,7 +766,9 @@ function QuizDisplay({ quiz, screen = false }: { quiz: PublicQuiz; screen?: bool
       ? Math.max(
           0,
           Math.ceil(
-            ((quiz.phase === "countdown" ? quiz.startsAt : quiz.startsAt + step.seconds * 1000) -
+            ((quiz.phase === "countdown"
+              ? quiz.startsAt
+              : (quiz.answersAt ?? quiz.startsAt) + step.seconds * 1000) -
               now) /
               1000,
           ),
@@ -728,21 +836,25 @@ function QuizDisplay({ quiz, screen = false }: { quiz: PublicQuiz; screen?: bool
     <div className="quiz-question stack">
       <div className="quiz-step-head">
         <h1>{step.question}</h1>
-        {quiz.phase === "question" && <span className="quiz-timer">{seconds}</span>}
+        {quiz.phase === "question" && step.answers && <span className="quiz-timer">{seconds}</span>}
       </div>
-      {quiz.phase === "question" && (
+      {quiz.phase === "question" && step.answers && (
         <p>
           {quiz.answered} / {quiz.eligible} {t("answered")}
         </p>
       )}
-      <div className="quiz-options">
-        {step.answers.map((answer, i) => (
-          <div className={`quiz-option quiz-option-${i}`} key={i}>
-            <b>{"ABCD"[i]}</b>
-            <span>{answer}</span>
-          </div>
-        ))}
-      </div>
+      {step.answers ? (
+        <div className="quiz-options">
+          {step.answers.map((answer, i) => (
+            <div className={`quiz-option quiz-option-${i}`} key={i}>
+              <b>{"ABCD"[i]}</b>
+              <span>{answer}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="quiz-center">{t("Answers coming up…")}</p>
+      )}
     </div>
   );
 }
@@ -867,6 +979,8 @@ export function QuizPlayer({ id }: { id: string }) {
             </div>
           ) : !quiz.me.eligible ? (
             <p>{t("You joined after this question began. Get ready for the next one!")}</p>
+          ) : !step.answers ? (
+            <p className="quiz-center">{t("Answers coming up…")}</p>
           ) : (
             <div className="quiz-options">
               {step.answers.map((answerText, i) => (

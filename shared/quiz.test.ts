@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { advanceQuiz, answerQuiz, newQuiz, resetQuiz, updateQuizClock } from "./quiz";
+import {
+  advanceQuiz,
+  answerQuiz,
+  newQuiz,
+  resetQuiz,
+  showQuizAnswers,
+  updateQuizClock,
+} from "./quiz";
 
 const question = {
   type: "question" as const,
@@ -8,8 +15,8 @@ const question = {
   correct: 1,
   seconds: 30,
 };
-function playing(mode: "timed" | "correct" = "timed") {
-  const quiz = newQuiz("quiz", { title: "Test", mode, steps: [question] });
+function playing(mode: "timed" | "correct" = "timed", answerDelay: number | null = 0) {
+  const quiz = { ...newQuiz("quiz", { title: "Test", mode, steps: [question] }), answerDelay };
   quiz.players = [
     { id: "a", name: "A", tokenHash: "a", seenAt: 10000, score: 0 },
     { id: "b", name: "B", tokenHash: "b", seenAt: 10000, score: 0 },
@@ -72,7 +79,26 @@ describe("quiz progression", () => {
       10000,
     );
     expect(updateQuizClock(quiz, 13000).phase).toBe("question");
-    expect(updateQuizClock(quiz, 43000).phase).toBe("results");
+    expect(updateQuizClock(quiz, 46000).phase).toBe("results");
+  });
+
+  it("delays answers by the default 3 seconds and starts the timer then", () => {
+    const { answerDelay: _, ...legacy } = playing();
+    const quiz = updateQuizClock(
+      advanceQuiz({ ...legacy, phase: "lobby", step: -1 }, 10000),
+      13000,
+    );
+    expect(quiz.answersAt).toBe(16000);
+    expect(() => answerQuiz(quiz, "a", 1, 15000)).toThrow();
+    expect(answerQuiz(quiz, "a", 1, 16000).answers).toHaveLength(1);
+  });
+
+  it("lets the quizmaster show the answers in manual mode", () => {
+    const base = newQuiz("quiz", { title: "Test", mode: "timed", steps: [question] });
+    const quiz = advanceQuiz({ ...base, answerDelay: null }, 10000);
+    expect(quiz.answersAt).toBeNull();
+    expect(updateQuizClock(quiz, 1000000).phase).toBe("question");
+    expect(showQuizAnswers(updateQuizClock(quiz, 20000), 20000).answersAt).toBe(20000);
   });
 
   it("preserves the last scoreboard snapshot across slides and clears it on reset", () => {

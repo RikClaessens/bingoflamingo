@@ -33,12 +33,19 @@ export type QuizScoreboard = {
   current: ScoreboardEntry[];
   startedAt: number;
 };
+export const defaultAnswerDelay = 3;
+export const maxAnswerDelay = 10;
+// Seconds between the question appearing and its answers appearing; null means the quizmaster decides.
+export const answerDelaySchema = z.number().int().min(0).max(maxAnswerDelay).nullable();
+export const quizSettingsSchema = z.object({ answerDelay: answerDelaySchema });
 export type Quiz = QuizInput & {
   id: string;
   version: number;
   phase: "lobby" | "countdown" | "question" | "results" | "reveal" | "slide" | "finished";
   step: number;
   startsAt: number | null;
+  answerDelay?: number | null;
+  answersAt?: number | null;
   players: QuizPlayer[];
   eligible: string[];
   answers: QuizAnswer[];
@@ -58,11 +65,13 @@ export type PublicQuiz = {
     | {
         type: "question";
         question: string;
-        answers: [string, string, string, string];
+        answers?: [string, string, string, string];
         seconds: number;
         correct?: number;
       };
   startsAt: number | null;
+  answersAt?: number | null;
+  answerDelay?: number | null;
   players: { id: string; name: string; seenAt: number; score?: number }[];
   answered: number;
   eligible: number;
@@ -76,6 +85,23 @@ export type OrganizerQuiz = Omit<Quiz, "players"> & {
   players: Omit<QuizPlayer, "tokenHash">[];
   serverNow: number;
 };
+
+export const quizAnswerDelay = (quiz: { answerDelay?: number | null }) =>
+  quiz.answerDelay === undefined ? defaultAnswerDelay : quiz.answerDelay;
+
+// Moment the answers appear and the timer starts; null while the quizmaster has not shown them.
+export const answersStart = (quiz: { startsAt: number | null; answersAt?: number | null }) =>
+  quiz.answersAt === undefined ? quiz.startsAt : quiz.answersAt;
+
+export function showQuizAnswers(quiz: Quiz, now: number): Quiz {
+  if (
+    (quiz.phase !== "countdown" && quiz.phase !== "question") ||
+    quiz.startsAt === null ||
+    answersStart(quiz) !== null
+  )
+    throw new Error("The answers cannot be shown now.");
+  return { ...quiz, answersAt: Math.max(now, quiz.startsAt) };
+}
 
 export function newQuiz(id: string, input: QuizInput): Quiz {
   return {
@@ -138,11 +164,13 @@ export function advanceQuiz(quiz: Quiz, now: number): Quiz {
     };
   }
   if (step.type !== "question") return { ...current, step: index, phase: "slide", startsAt: null };
+  const answerDelay = quizAnswerDelay(current);
   return {
     ...current,
     step: index,
     phase: "countdown",
     startsAt: now + 3000,
+    answersAt: answerDelay === null ? null : now + 3000 + answerDelay * 1000,
     eligible: current.players.filter((player) => player.seenAt >= now - 25000).map((p) => p.id),
     answers: [],
   };
@@ -150,10 +178,12 @@ export function advanceQuiz(quiz: Quiz, now: number): Quiz {
 
 export function updateQuizClock(quiz: Quiz, now: number): Quiz {
   const step = quiz.steps[quiz.step];
+  const start = answersStart(quiz);
   if (!step || step.type !== "question" || quiz.startsAt === null) return quiz;
   if (
     (quiz.phase === "countdown" || quiz.phase === "question") &&
-    now >= quiz.startsAt + step.seconds * 1000
+    start !== null &&
+    now >= start + step.seconds * 1000
   )
     return { ...quiz, phase: "results" };
   if (quiz.phase !== "countdown" && quiz.phase !== "question") return quiz;
@@ -177,12 +207,8 @@ export function updateQuizClock(quiz: Quiz, now: number): Quiz {
 export function answerQuiz(quiz: Quiz, playerId: string, choice: number, now: number): Quiz {
   const current = updateQuizClock(quiz, now);
   const step = current.steps[current.step];
-  if (
-    current.phase !== "question" ||
-    step?.type !== "question" ||
-    current.startsAt === null ||
-    now < current.startsAt
-  )
+  const start = answersStart(current);
+  if (current.phase !== "question" || step?.type !== "question" || start === null || now < start)
     throw new Error("This question is not accepting answers.");
   if (!Number.isInteger(choice) || choice < 0 || choice > 3) throw new Error("Invalid answer.");
   if (!current.eligible.includes(playerId))
@@ -193,10 +219,7 @@ export function answerQuiz(quiz: Quiz, playerId: string, choice: number, now: nu
     choice === step.correct
       ? current.mode === "correct"
         ? 1
-        : Math.min(
-            1000,
-            Math.max(0, Math.ceil(1000 * (1 - (now - current.startsAt) / (step.seconds * 1000)))),
-          )
+        : Math.min(1000, Math.max(0, Math.ceil(1000 * (1 - (now - start) / (step.seconds * 1000)))))
       : 0;
   const answers = [...current.answers, { playerId, choice, score }];
   return {

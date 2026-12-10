@@ -58,6 +58,17 @@ export const api = {
       headers: { "x-organizer-token": token },
       body: body({ step, phase, round }),
     }),
+  setQuizAnswerDelay: (id: string, token: string, answerDelay: number | null) =>
+    request<{ ok: true }>(`/quizzes/${id}/settings`, {
+      method: "PUT",
+      headers: { "x-organizer-token": token },
+      body: body({ answerDelay }),
+    }),
+  showQuizAnswers: (id: string, token: string) =>
+    request<{ ok: true }>(`/quizzes/${id}/show-answers`, {
+      method: "POST",
+      headers: { "x-organizer-token": token },
+    }),
   resetQuiz: (id: string, token: string, version: number) =>
     request<{ ok: true }>(`/quizzes/${id}/reset`, {
       method: "POST",

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
-import type { OrganizerQuiz, PublicQuiz } from "../../shared/quiz";
+import { answersStart, type OrganizerQuiz, type PublicQuiz } from "../../shared/quiz";
 
 export function useQuizLive(
   id: string,
@@ -147,8 +147,16 @@ export function useQuizLive(id: string, role: "host" | "player" | "screen", toke
     if (!quiz?.startsAt || (quiz.phase !== "countdown" && quiz.phase !== "question")) return;
     const question = "steps" in quiz ? quiz.steps[quiz.step] : quiz.current;
     if (question?.type !== "question") return;
+    const start = answersStart(quiz);
     const target =
-      quiz.phase === "countdown" ? quiz.startsAt : quiz.startsAt + question.seconds * 1000;
+      quiz.phase === "countdown"
+        ? quiz.startsAt
+        : start === null
+          ? undefined
+          : quiz.serverNow < start
+            ? start
+            : start + question.seconds * 1000;
+    if (target === undefined) return;
     const timeout = setTimeout(() => void refresh(), Math.max(0, target - quiz.serverNow) + 80);
     return () => clearTimeout(timeout);
   }, [quiz, refresh]);

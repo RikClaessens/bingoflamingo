@@ -4,9 +4,13 @@ import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "
 import {
   advanceQuiz,
   answerQuiz,
+  answersStart,
   createQuizSchema,
   newQuiz,
+  quizAnswerDelay,
+  quizSettingsSchema,
   resetQuiz,
+  showQuizAnswers,
   updateQuizClock,
   type Quiz,
 } from "../shared/quiz.ts";
@@ -40,12 +44,16 @@ const matches = (value: string | undefined, expected: string) =>
 function publicQuiz(quiz: Quiz, playerToken?: string) {
   const step = quiz.steps[quiz.step];
   const player = quiz.players.find((p) => matches(playerToken, p.tokenHash));
+  const start = answersStart(quiz);
+  const answersVisible =
+    (quiz.phase !== "countdown" && quiz.phase !== "question") ||
+    (start !== null && Date.now() >= start);
   const visibleStep =
     step?.type === "question"
       ? {
           type: step.type,
           question: step.question,
-          answers: step.answers,
+          ...(answersVisible ? { answers: step.answers } : {}),
           seconds: step.seconds,
           ...(quiz.phase === "reveal" ? { correct: step.correct } : {}),
         }
@@ -59,6 +67,8 @@ function publicQuiz(quiz: Quiz, playerToken?: string) {
     step: quiz.step,
     current: visibleStep,
     startsAt: quiz.startsAt,
+    answersAt: start,
+    answerDelay: quizAnswerDelay(quiz),
     round: quiz.round ?? 0,
     ...(quiz.phase === "finished" || step?.type === "scoreboard"
       ? { scoreboard: quiz.scoreboard }
@@ -110,7 +120,7 @@ export async function quizApi(
     return response(201, { id, token: secret });
   }
   const match = path.match(
-    /^\/quizzes\/([A-Za-z0-9_-]{8})(?:\/(join|heartbeat|answer|advance|setup|reset))?$/,
+    /^\/quizzes\/([A-Za-z0-9_-]{8})(?:\/(join|heartbeat|answer|advance|setup|settings|show-answers|reset))?$/,
   );
   if (!match) return response(404, { error: "Not found." });
   const id = match[1];
@@ -224,6 +234,18 @@ export async function quizApi(
         quiz = advanceQuiz(quiz, now);
       } catch (error) {
         return response(400, { error: error instanceof Error ? error.message : "Cannot advance." });
+      }
+      result = { ok: true };
+    } else if (method === "PUT" && match[2] === "settings") {
+      if (!organizer) return response(403, { error: "Organizer link required." });
+      quiz = { ...quiz, ...quizSettingsSchema.parse(body) };
+      result = { ok: true };
+    } else if (method === "POST" && match[2] === "show-answers") {
+      if (!organizer) return response(403, { error: "Organizer link required." });
+      try {
+        quiz = showQuizAnswers(quiz, now);
+      } catch (error) {
+        return response(400, { error: error instanceof Error ? error.message : "Cannot show." });
       }
       result = { ok: true };
     } else if (method === "POST" && match[2] === "reset") {
