@@ -89,7 +89,7 @@ describe("bingo cards", () => {
     ).toBeUndefined();
   });
 
-  it("accepts edited Spotify labels while requiring aligned metadata and enough unique songs", () => {
+  it("accepts repeated Spotify tracks with distinct labels and aligned metadata", () => {
     const spotifyTracks = numberOptions(4).map((number, index) => ({
       id: String(index).padStart(22, "0"),
       title: `Song ${number}`,
@@ -106,9 +106,18 @@ describe("bingo cards", () => {
       options: spotifyTracks.map(spotifyTrackLabel),
     };
     expect(createGameSchema.safeParse(input).success).toBe(true);
+    const repeated = [spotifyTracks[1], ...spotifyTracks.slice(1)];
     expect(
       createGameSchema.safeParse({
         ...input,
+        spotifyTracks: repeated,
+        options: repeated.map(spotifyTrackLabel),
+      }).success,
+    ).toBe(false);
+    expect(
+      createGameSchema.safeParse({
+        ...input,
+        spotifyTracks: repeated,
         options: ["A custom label", ...input.options.slice(1)],
       }).success,
     ).toBe(true);

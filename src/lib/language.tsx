@@ -156,9 +156,16 @@ const translations = {
   "Song {count} label": "Naam van nummer {count}",
   "Remove song {count}": "Verwijder nummer {count}",
   "Song labels cannot be empty.": "Namen van nummers mogen niet leeg zijn.",
-  "Song labels must be unique.": "Namen van nummers moeten uniek zijn.",
-  "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.":
-    "Plak de URL van een openbare YouTube- of Spotify-afspeellijst. Gebruik unieke nummers, verander de volgorde niet en speel buiten de app af met shuffle uit.",
+  "Duplicate song labels": "Dubbele namen van nummers",
+  "Edit song {count}": "Nummer {count} bewerken",
+  "Select a song number to edit or remove it. Auto-fix adds numbers to repeated labels and keeps every song in order.":
+    "Kies een nummer om het te bewerken of te verwijderen. Automatisch oplossen nummert dubbele namen en behoudt alle nummers in de oorspronkelijke volgorde.",
+  "Auto-fix labels": "Namen automatisch aanpassen",
+  "Open playlist on YouTube Music": "Open afspeellijst op YouTube Music",
+  "If you change the original playlist, import it again here.":
+    "Heb je de oorspronkelijke afspeellijst aangepast? Importeer deze dan hier opnieuw.",
+  "Paste a public YouTube, YouTube Music or Spotify playlist URL. Play outside the app in playlist order with shuffle off.":
+    "Plak de URL van een openbare afspeellijst van YouTube, YouTube Music of Spotify. Speel de lijst buiten de app in de oorspronkelijke volgorde af met shuffle uit.",
   Drawn: "Getrokken",
   "Card links": "Kaartlinks",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",
@@ -240,8 +247,8 @@ const translations = {
   "This game has no named players yet.": "Dit spel heeft nog geen spelersnamen.",
   "Choose at least one winning pattern.": "Kies minstens één winnend patroon.",
   "Please enter a valid YouTube playlist URL.": "Vul een geldige YouTube-afspeellijst-URL in.",
-  "Please enter a valid YouTube or Spotify playlist URL.":
-    "Vul een geldige YouTube- of Spotify-afspeellijst-URL in.",
+  "Please enter a valid YouTube, YouTube Music or Spotify playlist URL.":
+    "Vul een geldige URL van een YouTube-, YouTube Music- of Spotify-afspeellijst in.",
   "The organizer link is missing. Open your saved secret link.":
     "De spelleiderlink ontbreekt. Open je opgeslagen geheime link.",
   "Music bingo": "Muziekbingo",
@@ -295,8 +302,6 @@ const errorTranslations: Record<string, string> = {
     "Spotify-afspeellijsten mogen alleen nummers bevatten, zonder ontbrekende nummers, lokale bestanden of podcasts.",
   "Spotify song titles and artists must fit within 160 characters.":
     "Spotify-titels en artiesten moeten samen binnen 160 tekens passen.",
-  "Spotify playlists must contain unique songs. Remove duplicate tracks or matching titles and artists.":
-    "Spotify-afspeellijsten moeten unieke nummers bevatten. Verwijder dubbele nummers of gelijke titels en artiesten.",
   "The Spotify playlist changed during import. Please import it again.":
     "De Spotify-afspeellijst is tijdens het importeren gewijzigd. Importeer deze opnieuw.",
   "A Spotify playlist with matching songs is required.":

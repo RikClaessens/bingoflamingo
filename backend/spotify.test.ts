@@ -65,18 +65,20 @@ it.each([
   await expect(spotifyPlaylist(id, credentials)).rejects.toThrow(String(message));
 });
 
-it.each(["duplicate", "missing", "oversized"] as const)(
+it("keeps repeated tracks across pages for review without losing playlist positions", async () => {
+  items[50] = items[0];
+  const entries = await spotifyPlaylist(id, credentials);
+  expect(entries[50]).toEqual(entries[0]);
+  expect(entries[51].title).toBe("Song 52");
+});
+
+it.each(["missing", "oversized"] as const)(
   "rejects a %s playlist instead of dropping or truncating songs",
   async (problem) => {
-    if (problem === "duplicate") items[1] = items[0];
     if (problem === "missing") items[1] = { item: null };
     if (problem === "oversized") total = 151;
     await expect(spotifyPlaylist(id, credentials)).rejects.toThrow(
-      problem === "duplicate"
-        ? "unique songs"
-        : problem === "missing"
-          ? "songs only"
-          : "at most 150",
+      problem === "missing" ? "songs only" : "at most 150",
     );
   },
 );
