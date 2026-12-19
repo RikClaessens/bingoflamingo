@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, RotateCcw, Shuffle, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Play, RotateCcw, Shuffle, Users } from "lucide-react";
 import { Dialog, Tabs, ToggleGroup } from "radix-ui";
 import {
   cardOptions,
@@ -15,6 +15,7 @@ import { cardMarksKey, readCardMarks } from "../lib/card-marks";
 import { useLanguage } from "../lib/language";
 import { saveGame } from "./home";
 import { SpotifyLink } from "./spotify-link";
+import { YouTubePlayer } from "./youtube-player";
 import { CopyLink } from "./copy-link";
 
 function useGame(id: string) {
@@ -289,12 +290,29 @@ export function Organizer({ id }: { id: string }) {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetError, setResetError] = useState("");
   const [drawFilter, setDrawFilter] = useState("");
+  const [selection, setSelection] = useState<{
+    id: string;
+    round: number;
+    option: number;
+    skipped: number[];
+  } | null>(null);
   const presence = useQuery({
     queryKey: ["presence", id, token],
     queryFn: () => api.presence(id, token),
     enabled: !!token,
     refetchInterval: 5000,
   });
+  useEffect(() => {
+    if (
+      import.meta.env.DEV &&
+      query.data?.type === "youtube" &&
+      window.location.hostname === "127.0.0.1"
+    ) {
+      const url = new URL(window.location.href);
+      url.hostname = "localhost";
+      window.location.replace(url.href);
+    }
+  }, [query.data?.type]);
   useEffect(() => {
     if (!token || !query.data) return;
     try {
@@ -309,8 +327,12 @@ export function Organizer({ id }: { id: string }) {
     setBusy(true);
     setError("");
     try {
-      client.setQueryData(["game", id], await api.draw(game, token, option, drawn));
+      const updated = await api.draw(game, token, option, drawn);
+      await client.cancelQueries({ queryKey: ["game", id] });
+      client.setQueryData(["game", id], updated);
+      if (!drawn && selection?.option === option) setSelection(null);
     } catch (failure) {
+      if (selection?.option === option) setSelection(null);
       setError(errorMessage(failure));
       await client.invalidateQueries({ queryKey: ["game", id] });
     } finally {
@@ -344,18 +366,39 @@ export function Organizer({ id }: { id: string }) {
       setBusy(false);
     }
   }
+  const videoIds = game.type === "youtube" ? game.videoIds : undefined;
+  const playback = selection?.id === id && selection.round === (game.round ?? 0) ? selection : null;
+  const currentSong = playback?.option;
+  const pending = currentSong !== undefined && !game.draws.includes(currentSong);
+  // Defer an unplayed selection until the other songs have had a turn. Stop clears the queue.
+  const available = (index: number) => index !== currentSong && !game.draws.includes(index);
+  const retrySkipped =
+    playback &&
+    playback.skipped.length > 0 &&
+    !game.options.some((_, index) => available(index) && !playback.skipped.includes(index));
+  const skipped = retrySkipped ? [] : (playback?.skipped ?? []);
+  const eligible = (index: number) => available(index) && !skipped.includes(index);
+  function playSong(option: number) {
+    setError("");
+    setSelection({
+      id,
+      round: game.round ?? 0,
+      option,
+      skipped: pending ? [...skipped, currentSong] : skipped,
+    });
+  }
   function randomDraw() {
-    const left = game.options
-      .map((_, index) => index)
-      .filter((index) => !game.draws.includes(index));
+    const left = game.options.map((_, index) => index).filter(eligible);
     if (!left.length) return;
     const random = new Uint32Array(1);
     crypto.getRandomValues(random);
-    void draw(left[random[0] % left.length], true);
+    const option = left[random[0] % left.length];
+    if (videoIds) playSong(option);
+    else void draw(option, true);
   }
   const online = presence.data?.cards ?? [];
   const music = game.type === "youtube" || game.type === "spotify";
-  const nextSong = game.options.findIndex((_, index) => !game.draws.includes(index));
+  const nextSong = music ? game.options.findIndex((_, index) => eligible(index)) : -1;
   return (
     <div className="container">
       <Header game={game} />
@@ -364,7 +407,13 @@ export function Organizer({ id }: { id: string }) {
           {error}
         </p>
       )}
-      <Tabs.Root defaultValue="live" className="organizer-tabs">
+      <Tabs.Root
+        defaultValue="live"
+        className="organizer-tabs"
+        onValueChange={(value) => {
+          if (value !== "live") setSelection(null);
+        }}
+      >
         <Tabs.List className="organizer-tab-list" aria-label={t("Organizer")}>
           <Tabs.Trigger className="organizer-tab" value="setup">
             {t("Game setup")}
@@ -439,7 +488,48 @@ export function Organizer({ id }: { id: string }) {
                     : t("Next draw")}
                 </button>
               )}
-              {music && game.playlistId && (
+              {videoIds && (
+                <>
+                  <div className="choice-row">
+                    <button
+                      className="primary"
+                      type="button"
+                      disabled={busy || !token || nextSong < 0}
+                      onClick={() => playSong(nextSong)}
+                    >
+                      <Play size={18} aria-hidden="true" />{" "}
+                      {pending ? t("Skip to next song") : t("Play next song")}
+                    </button>
+                    <button
+                      className="secondary"
+                      type="button"
+                      disabled={busy || !token || nextSong < 0}
+                      onClick={randomDraw}
+                    >
+                      <Shuffle size={18} aria-hidden="true" /> {t("Play random song")}
+                    </button>
+                  </div>
+                  {currentSong !== undefined && (
+                    <YouTubePlayer
+                      key={currentSong}
+                      videoId={videoIds[currentSong]}
+                      label={game.options[currentSong]}
+                      disabled={busy || !token}
+                      drawn={game.draws.includes(currentSong)}
+                      onDraw={() => void draw(currentSong, true)}
+                      onStop={() => setSelection(null)}
+                    />
+                  )}
+                  {nextSong >= 0 ? (
+                    <small>
+                      {t("Next song")}: {game.options[nextSong]}
+                    </small>
+                  ) : (
+                    !pending && <small>{t("All options have been drawn!")}</small>
+                  )}
+                </>
+              )}
+              {music && !videoIds && game.playlistId && (
                 <>
                   <p>
                     {t(

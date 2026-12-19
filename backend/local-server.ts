@@ -120,7 +120,7 @@ try {
     server: { host: "127.0.0.1", port: frontendPort, strictPort: true },
   });
   await vite.listen();
-  vite.printUrls();
+  console.log(`Local: http://localhost:${frontendPort}/`);
 } catch (error) {
   api.close();
   throw error;

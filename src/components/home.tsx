@@ -523,7 +523,7 @@ export function BingoCreate() {
             <div className="stack">
               <p>
                 {t(
-                  "Paste a public YouTube, YouTube Music or Spotify playlist URL. Play outside the app in playlist order with shuffle off.",
+                  "Paste a public YouTube, YouTube Music or Spotify playlist URL. Play YouTube songs here in order or at random. Play Spotify externally with shuffle off.",
                 )}{" "}
                 {t("At least {count} unique options", { count: minimumOptions(size) })}
               </p>
@@ -627,7 +627,9 @@ export function BingoCreate() {
                   )}
                   <p className="import-edit-help">
                     {t(
-                      "Edit or remove songs below. Skip removed songs when playing your playlist.",
+                      type === "spotify"
+                        ? "Edit or remove songs below. Skip removed songs when playing your playlist."
+                        : "Edit or remove songs below. Only the remaining songs will play.",
                     )}
                   </p>
                   <details className="imported-songs" ref={preview}>

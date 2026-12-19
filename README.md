@@ -23,6 +23,8 @@ For testing from another device on your Wi-Fi, leave `pnpm dev` running and star
 
 The local API and frontend ports default to 8787 and 3000. Set `BINGO_LOCAL_API_PORT` and `BINGO_LOCAL_FRONTEND_PORT` to use different ports. `BINGO_LOCAL_DATA` selects a separate local data file.
 
+For embedded YouTube music, open the organizer on `http://localhost:3000` rather than `127.0.0.1`. YouTube may show “Video unavailable” for music embedded on an IP address. In development, YouTube organizer links on `127.0.0.1` automatically switch to `localhost` with the same game and draws. Browser storage is separate for each hostname.
+
 LAN HTTP does not expose the modern clipboard API. Sharing buttons use a user-initiated legacy copy command when that API is unavailable. If copying is denied or unsupported, the exact sharing URL is displayed in a selectable field; it may differ from the organizer URL in the address bar.
 
 ## Playing
@@ -59,7 +61,11 @@ Quiz updates use API Gateway WebSockets and Lambda, with DynamoDB as the authori
 
 Music bingo detects YouTube, YouTube Music or Spotify automatically from the pasted playlist URL. If labels repeat, the app lists each repeated label and its positions before changing anything. Select a song number to edit or remove that entry, or change the original playlist and import it again. **Auto-fix labels** keeps every song in order and numbers repeated labels, for example **Song**, **Song (2)** and **Song (3)**.
 
-Expand **Imported songs** to edit labels or remove songs. Labels must be nonempty and unique, and enough songs must remain for the selected card size. Play the playlist externally with shuffle off and keep it unchanged, skipping any songs removed from bingo. **Mark next song** draws the first undrawn remaining entry in order. Manual draw corrections can be filtered by text; selecting an option clears the filter. Original Spotify metadata remains stored with its song even if the bingo label is edited.
+Expand **Imported songs** to edit labels or remove songs. Labels must be nonempty and unique, and enough songs must remain for the selected card size. Manual draw corrections can be filtered by text; selecting an option clears the filter.
+
+For YouTube and YouTube Music, use **Play next song** or **Play random song** in the organizer's **Live game**. Both pick from undrawn entries only. The embedded player records the draw after the first second of playback. If playback stalls at 0:00, choose **Retry without autoplay** and press play in the video. Pause or replay without drawing twice, and choose the next song when ready. If a video cannot play in the app, use **Open song on YouTube** and **Mark this song** when it plays, or **Skip to next song** to leave it undrawn until the other songs have had a turn. **Stop** or switching to **Game setup** stops playback and makes skipped songs eligible again.
+
+Play Spotify externally with shuffle off and keep the playlist unchanged, skipping any songs removed from bingo. **Mark next song** draws the first undrawn remaining entry in order. Original Spotify metadata remains stored with its song even if the bingo label is edited.
 
 YouTube import requires a public playlist with at most 150 available videos, and a YouTube Data API v3 key. Create a Google Cloud project, enable the YouTube Data API v3, and create an API key restricted to that API. Store the key as a **SecureString** in AWS Systems Manager Parameter Store at `/bingoflamingo/dev/youtube-api-key` and/or `/bingoflamingo/prod/youtube-api-key`, in `eu-west-1`. Never commit the key. Lambda uses the default AWS-managed key for decryption. YouTube quotas and regional availability apply.
 

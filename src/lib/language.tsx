@@ -144,6 +144,27 @@ const translations = {
   "Draw corrections": "Trekkingen aanpassen",
   "Search options": "Zoek opties",
   "No matching options.": "Geen passende opties.",
+  "Play next song": "Volgende nummer afspelen",
+  "Skip to next song": "Dit nummer overslaan",
+  "Play random song": "Willekeurig nummer afspelen",
+  "Open song on YouTube": "Open nummer op YouTube",
+  "Mark this song": "Dit nummer afstrepen",
+  Stop: "Stoppen",
+  "The draw counts after one second of playback. Press play in the video if needed.":
+    "De trekking telt na één seconde afspelen. Druk zo nodig op afspelen in de video.",
+  "YouTube error {code}": "YouTube-fout {code}",
+  "YouTube didn’t receive the site identity. Check your browser’s referrer settings.":
+    "YouTube kon de website niet herkennen. Controleer de verwijzingsinstellingen van je browser.",
+  "This video is private or no longer available.": "Deze video is privé of niet meer beschikbaar.",
+  "YouTube doesn’t allow this video to play here. Try opening it on YouTube.":
+    "YouTube staat niet toe dat deze video hier wordt afgespeeld. Open de video op YouTube.",
+  "YouTube couldn’t play this video. Try again or open it on YouTube.":
+    "YouTube kon deze video niet afspelen. Probeer het opnieuw of open de video op YouTube.",
+  "Press play in the video to start this song.":
+    "Druk op afspelen in de video om het nummer te starten.",
+  "Retry without autoplay": "Opnieuw zonder automatisch afspelen",
+  "Edit or remove songs below. Only the remaining songs will play.":
+    "Pas hieronder nummers aan of verwijder ze. Alleen de overgebleven nummers worden afgespeeld.",
   "Mark next song": "Volgende nummer afstrepen",
   "Next song": "Volgend nummer",
   "Open playlist on YouTube": "Open afspeellijst op YouTube",
@@ -164,8 +185,8 @@ const translations = {
   "Open playlist on YouTube Music": "Open afspeellijst op YouTube Music",
   "If you change the original playlist, import it again here.":
     "Heb je de oorspronkelijke afspeellijst aangepast? Importeer deze dan hier opnieuw.",
-  "Paste a public YouTube, YouTube Music or Spotify playlist URL. Play outside the app in playlist order with shuffle off.":
-    "Plak de URL van een openbare afspeellijst van YouTube, YouTube Music of Spotify. Speel de lijst buiten de app in de oorspronkelijke volgorde af met shuffle uit.",
+  "Paste a public YouTube, YouTube Music or Spotify playlist URL. Play YouTube songs here in order or at random. Play Spotify externally with shuffle off.":
+    "Plak de URL van een openbare afspeellijst van YouTube, YouTube Music of Spotify. Speel YouTube-nummers hier op volgorde of willekeurig af. Speel Spotify buiten de app af met shuffle uit.",
   Drawn: "Getrokken",
   "Card links": "Kaartlinks",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",

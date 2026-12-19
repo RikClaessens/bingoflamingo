@@ -900,6 +900,27 @@ legend {
   background: linear-gradient(140deg, #fff0f4, #fff8e4);
   color: #292333;
 }
+.draw-panel small {
+  color: #615361;
+  overflow-wrap: anywhere;
+}
+.youtube-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.youtube-player iframe {
+  width: 100%;
+  min-height: 200px;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 0.85rem;
+  background: #000;
+}
+.youtube-player p {
+  font-size: 0.9rem;
+}
 .latest-draw {
   font-family: "Lilita One", sans-serif;
   font-size: clamp(2.2rem, 6vw, 4rem);
