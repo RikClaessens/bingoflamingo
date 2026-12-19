@@ -80,8 +80,6 @@ export async function spotifyPlaylist(
   }
   const version = await snapshot();
   const entries: SpotifyTrack[] = [];
-  const ids = new Set<string>();
-  const labels = new Set<string>();
   let offset = 0;
   let more = true;
   let total: number | undefined;
@@ -109,13 +107,6 @@ export async function spotifyPlaylist(
       });
       if (!track.success || spotifyTrackLabel(track.data).length > 160)
         throw new Error("Spotify song titles and artists must fit within 160 characters.");
-      const label = spotifyTrackLabel(track.data).toLocaleLowerCase();
-      if (ids.has(track.data.id) || labels.has(label))
-        throw new Error(
-          "Spotify playlists must contain unique songs. Remove duplicate tracks or matching titles and artists.",
-        );
-      ids.add(track.data.id);
-      labels.add(label);
       entries.push(track.data);
     }
     offset += page.items.length;

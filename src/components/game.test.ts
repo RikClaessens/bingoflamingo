@@ -120,7 +120,7 @@ it.each(["copied", "blocked", "denied"] as const)(
 );
 
 it.each(["youtube", "spotify"] as const)(
-  "runs %s externally and marks remaining songs in imported order",
+  "draws remaining %s songs in imported order with corrections",
   async (type) => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     window.location.hash = "secret";
@@ -136,7 +136,8 @@ it.each(["youtube", "spotify"] as const)(
       version: 0,
       createdAt: "2026-01-01T00:00:00Z",
       playlistId: "3cEYpjA9oz9GiPac4AsH4n",
-      videoIds: ["video_one", "video_two"],
+      videoIds:
+        type === "youtube" ? numberOptions(4).map((number) => `video_${number}`) : undefined,
     };
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
     client.setQueryData(["game", game.id], game);
@@ -154,23 +155,53 @@ it.each(["youtube", "spotify"] as const)(
           ),
         ),
       );
-      expect(container.querySelector("iframe")).toBeNull();
       vi.mocked(api.draw).mockClear();
-      await act(async () => {
-        window.dispatchEvent(
-          new MessageEvent("message", {
-            source: window,
-            origin: window.location.origin,
-            data: { type: "youtube-playing", videoId: "video_one" },
-          }),
-        );
-      });
-      expect(api.draw).not.toHaveBeenCalled();
       const nextSong = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
-        (button) => button.textContent?.includes("Mark next song"),
+        (button) =>
+          button.textContent?.includes(type === "youtube" ? "Play next song" : "Mark next song"),
       );
       if (!nextSong) throw new Error("Missing next song button");
       await act(async () => nextSong.click());
+      const playerOrigin = "https://www.youtube-nocookie.com";
+      const message = async (
+        source: Window | null,
+        info: number,
+        origin = playerOrigin,
+        time = 2,
+      ) => {
+        await act(async () => {
+          window.dispatchEvent(
+            new MessageEvent("message", {
+              source,
+              origin,
+              data: JSON.stringify({
+                event: "infoDelivery",
+                info: { playerState: info, currentTime: time },
+              }),
+            }),
+          );
+        });
+      };
+      const firstFrame = container.querySelector("iframe");
+      const firstSource = firstFrame?.contentWindow ?? null;
+      if (type === "youtube") {
+        expect(firstFrame?.src).toContain(`${playerOrigin}/embed/video_1?`);
+        expect(firstFrame?.src).not.toContain("secret");
+        expect(firstFrame?.getAttribute("referrerpolicy")).toBe("strict-origin");
+        await message(firstSource, 1, window.location.origin);
+        await message(window, 1);
+        await message(firstSource, 3);
+        await message(firstSource, 1, playerOrigin, 0.02);
+        await message(firstSource, 1, playerOrigin, 0);
+        expect(api.draw).not.toHaveBeenCalled();
+        await message(firstSource, 1);
+        await message(firstSource, 2);
+        await message(firstSource, 1);
+        expect(api.draw).toHaveBeenCalledTimes(1);
+      } else {
+        expect(firstFrame).toBeNull();
+        expect(container.textContent).not.toContain("Play random song");
+      }
       expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0]);
       const input = container.querySelector<HTMLInputElement>('input[type="search"]');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
@@ -183,6 +214,13 @@ it.each(["youtube", "spotify"] as const)(
       await act(async () => container.querySelector<HTMLButtonElement>(".draw-option")?.click());
       expect(input.value).toBe("");
       await act(async () => nextSong.click());
+      if (type === "youtube") {
+        const secondFrame = container.querySelector("iframe");
+        expect(secondFrame?.src).toContain("/embed/video_2?");
+        await message(firstSource, 1);
+        expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0, 2]);
+        await message(secondFrame?.contentWindow ?? null, 1);
+      }
       expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0, 2, 1]);
       expect(
         Array.from(
@@ -194,7 +232,7 @@ it.each(["youtube", "spotify"] as const)(
       const href =
         type === "spotify"
           ? "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"
-          : "https://www.youtube.com/playlist?list=3cEYpjA9oz9GiPac4AsH4n";
+          : "https://www.youtube.com/watch?v=video_2";
       expect(container.querySelector(`a[href="${href}"]`)).not.toBeNull();
     } finally {
       await act(async () => root.unmount());
@@ -204,6 +242,123 @@ it.each(["youtube", "spotify"] as const)(
     }
   },
 );
+
+it("plays only undrawn YouTube entries at random and handles blocked playback and resets", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.location.hash = "secret";
+  const game: Game = {
+    id: "random-music",
+    title: "Music",
+    type: "youtube",
+    size: 4,
+    options: numberOptions(4).map((number) => `Song ${number}`),
+    videoIds: numberOptions(4).map((number) => `video_${number}`),
+    playlistId: "playlist",
+    rules: ["lines"],
+    names: [],
+    draws: Array.from({ length: 24 }, (_, i) => i).filter((i) => i !== 6 && i !== 10),
+    version: 22,
+    createdAt: "2026-01-01T00:00:00Z",
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  const key = ["game", game.id];
+  client.setQueryData(key, game);
+  client.setQueryData(["presence", game.id, "secret"], { cards: [] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  function button(text: string) {
+    const match = Array.from(container.querySelectorAll("button")).find(
+      (item) => item.textContent?.trim() === text,
+    );
+    if (!match) throw new Error(`Missing ${text}`);
+    return match;
+  }
+  async function send(event: string, info: unknown) {
+    const source = container.querySelector("iframe")?.contentWindow;
+    if (!source) throw new Error("Missing YouTube frame");
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          source,
+          origin: "https://www.youtube-nocookie.com",
+          data: JSON.stringify({ event, info }),
+        }),
+      );
+    });
+  }
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(LanguageProvider, null, createElement(Organizer, { id: game.id })),
+        ),
+      ),
+    );
+    const random = button("Play random song");
+    await act(async () => button("Play next song").click());
+    await send("onError", 150);
+    expect(container.textContent).toContain("YouTube error 150");
+    await act(async () => button("Skip to next song").click());
+    expect(container.querySelector("iframe")?.src).toContain("/embed/video_11?");
+    expect(client.getQueryData<Game>(key)?.draws).toEqual(game.draws);
+    await act(async () => button("Stop").click());
+    expect(container.querySelector("iframe")).toBeNull();
+    await act(async () => random.click());
+    const first = container.querySelector("iframe")?.src.includes("/video_7?") ? 6 : 10;
+    const last = first === 6 ? 10 : 6;
+    expect(container.querySelector("iframe")?.src).toContain(`/embed/video_${first + 1}?`);
+    await send("onError", 101);
+    expect(container.textContent).toContain("YouTube error 101");
+    expect(client.getQueryData<Game>(key)?.draws).toEqual(game.draws);
+    await act(async () => button("Mark this song").click());
+    expect(client.getQueryData<Game>(key)?.draws).toEqual([...game.draws, first]);
+    await act(async () => random.click());
+    expect(container.querySelector("iframe")?.src).toContain(`/embed/video_${last + 1}?`);
+    await send("onError", 153);
+    expect(container.textContent).toContain("referrer settings");
+    await act(async () => button("Retry without autoplay").click());
+    const retry = container.querySelector("iframe");
+    expect(retry?.src).toContain(`/embed/video_${last + 1}?`);
+    expect(retry?.src).toContain("autoplay=0");
+    expect(container.textContent).not.toContain("YouTube error");
+    await send("infoDelivery", {
+      videoData: { video_id: "unrelated" },
+      playerState: 1,
+      currentTime: 5,
+    });
+    expect(client.getQueryData<Game>(key)?.draws).toEqual([...game.draws, first]);
+    await send("infoDelivery", {
+      videoData: { video_id: `video_${last + 1}` },
+      playerState: 1,
+      currentTime: 0,
+    });
+    expect(client.getQueryData<Game>(key)?.draws).toEqual([...game.draws, first]);
+    await send("infoDelivery", { currentTime: 1.1 });
+    expect(client.getQueryData<Game>(key)?.draws).toEqual([...game.draws, first, last]);
+    expect(random.disabled).toBe(true);
+    expect(button("Play next song").disabled).toBe(true);
+    await act(async () => button("Retry without autoplay").click());
+    await send("onStateChange", 1);
+    await send("infoDelivery", { currentTime: 2 });
+    expect(client.getQueryData<Game>(key)?.draws).toEqual([...game.draws, first, last]);
+    vi.useFakeTimers();
+    await act(async () => {
+      client.setQueryData(key, { ...game, round: 1, draws: [], version: 25 });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(random.disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    window.location.hash = "";
+  }
+});
 
 it.each(["numbers", "free"] as const)(
   "keeps one %s label through marking, unmarking, and a completed row",

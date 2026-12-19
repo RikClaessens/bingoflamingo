@@ -143,9 +143,17 @@ it.each(["spotify", "youtube"] as const)(
       ...imported.spotify,
       { id: "0000000000000000000024", title: "Song 25", artists: ["Artist"] },
     ];
-    const youtube = [...imported.youtube, { title: "Video 25", videoId: "video_24" }];
-    if (source === "spotify") vi.mocked(api.spotify).mockResolvedValueOnce({ entries: spotify });
-    else vi.mocked(api.youtube).mockResolvedValueOnce({ entries: youtube });
+    const youtube = [
+      ...imported.youtube.slice(0, 22),
+      { title: "  VIDEO 3 ", videoId: "video_22" },
+      { title: "Video 3 (2)", videoId: "video_23" },
+      imported.youtube[2],
+    ];
+    if (source === "spotify") {
+      vi.mocked(api.spotify)
+        .mockResolvedValueOnce({ entries: [...spotify, spotify[0], spotify[1]] })
+        .mockResolvedValueOnce({ entries: spotify });
+    } else vi.mocked(api.youtube).mockResolvedValueOnce({ entries: youtube });
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
@@ -169,24 +177,68 @@ it.each(["spotify", "youtube"] as const)(
         url,
         source === "spotify"
           ? "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"
-          : "https://www.youtube.com/playlist?list=3cEYpjA9oz9GiPac4AsH4n",
+          : "https://music.youtube.com/playlist?list=PLSyu3UMfQcXQ&si=share&drli=1",
       );
       const importButton = buttons().find((button) => button.textContent === "Import playlist");
       if (!importButton) throw new Error("Missing import button");
       await act(async () => importButton.click());
+      if (source === "spotify") {
+        const groups = container.querySelectorAll('[role="alert"] li');
+        expect(Array.from(groups, (group) => group.querySelector("strong")?.textContent)).toEqual([
+          "Song 1 - Artist",
+          "Song 2 - Artist",
+        ]);
+        expect(groups[0].textContent).toContain("#26");
+        expect(groups[1].textContent).toContain("#27");
+        await act(async () => importButton.click());
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+        expect(container.textContent).toContain("25 songs ready");
+      }
       const first = container.querySelector<HTMLInputElement>('input[aria-label="Song 1 label"]');
       const second = container.querySelector<HTMLInputElement>('input[aria-label="Song 2 label"]');
       const createButton = buttons().find((button) =>
         button.textContent?.includes("Create my bingo"),
       );
       if (!first || !second || !createButton) throw new Error("Missing song controls");
+      if (source === "youtube") {
+        expect(api.youtube).toHaveBeenLastCalledWith("PLSyu3UMfQcXQ");
+        expect(createButton.disabled).toBe(true);
+        expect(container.querySelector(".import-success")).toBeNull();
+        const warning = container.querySelector('[role="alert"]');
+        if (!warning) throw new Error("Missing duplicate warning");
+        expect(warning.textContent).toContain("Video 3");
+        expect(Array.from(warning.querySelectorAll("button"), (item) => item.textContent)).toEqual([
+          "#3",
+          "#23",
+          "#25",
+        ]);
+        expect(container.querySelector<HTMLAnchorElement>(".duplicate-songs a")?.href).toBe(
+          "https://music.youtube.com/playlist?list=PLSyu3UMfQcXQ",
+        );
+        const edit = container.querySelector<HTMLButtonElement>('[aria-label="Edit song 23"]');
+        if (!edit) throw new Error("Missing duplicate position");
+        await act(async () => edit.click());
+        expect(container.querySelector("details")?.open).toBe(true);
+        expect(document.activeElement?.getAttribute("aria-label")).toBe("Song 23 label");
+        expect((document.activeElement as HTMLInputElement).value).toBe("  VIDEO 3 ");
+        const fix = buttons().find((button) => button.textContent === "Auto-fix labels");
+        if (!fix) throw new Error("Missing auto-fix");
+        await act(async () => fix.click());
+        expect(container.querySelector('[role="alert"]')).toBeNull();
+        expect(container.textContent).toContain("25 songs ready");
+      }
+      expect(createButton.disabled).toBe(false);
       await setValue(first, "");
       expect(container.textContent).toContain("Song labels cannot be empty.");
       expect(createButton.disabled).toBe(true);
       await setValue(first, second.value.toUpperCase());
-      expect(container.textContent).toContain("Song labels must be unique.");
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain(first.value);
+      expect(first.getAttribute("aria-invalid")).toBe("true");
+      expect(second.getAttribute("aria-invalid")).toBe("true");
       expect(createButton.disabled).toBe(true);
       await setValue(first, "My custom bingo song");
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+      expect(createButton.disabled).toBe(false);
       const enter = new KeyboardEvent("keydown", {
         key: "Enter",
         bubbles: true,
@@ -220,7 +272,11 @@ it.each(["spotify", "youtube"] as const)(
       if (source === "spotify") {
         expect(input?.spotifyTracks?.slice(0, 2)).toEqual([spotify[0], spotify[2]]);
       } else {
-        expect(input?.videoIds?.slice(0, 2)).toEqual(["video_0", "video_2"]);
+        expect(input?.playlistId).toBe("PLSyu3UMfQcXQ");
+        expect(input?.videoIds).toEqual(
+          youtube.filter((_, i) => i !== 1).map((song) => song.videoId),
+        );
+        expect(input?.options.slice(-3)).toEqual(["VIDEO 3 (3)", "Video 3 (2)", "Video 3 (4)"]);
       }
       const nextRemove = container.querySelector<HTMLButtonElement>(
         'button[aria-label="Remove song 2"]',

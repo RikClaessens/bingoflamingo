@@ -144,6 +144,27 @@ const translations = {
   "Draw corrections": "Trekkingen aanpassen",
   "Search options": "Zoek opties",
   "No matching options.": "Geen passende opties.",
+  "Play next song": "Volgende nummer afspelen",
+  "Skip to next song": "Dit nummer overslaan",
+  "Play random song": "Willekeurig nummer afspelen",
+  "Open song on YouTube": "Open nummer op YouTube",
+  "Mark this song": "Dit nummer afstrepen",
+  Stop: "Stoppen",
+  "The draw counts after one second of playback. Press play in the video if needed.":
+    "De trekking telt na één seconde afspelen. Druk zo nodig op afspelen in de video.",
+  "YouTube error {code}": "YouTube-fout {code}",
+  "YouTube didn’t receive the site identity. Check your browser’s referrer settings.":
+    "YouTube kon de website niet herkennen. Controleer de verwijzingsinstellingen van je browser.",
+  "This video is private or no longer available.": "Deze video is privé of niet meer beschikbaar.",
+  "YouTube doesn’t allow this video to play here. Try opening it on YouTube.":
+    "YouTube staat niet toe dat deze video hier wordt afgespeeld. Open de video op YouTube.",
+  "YouTube couldn’t play this video. Try again or open it on YouTube.":
+    "YouTube kon deze video niet afspelen. Probeer het opnieuw of open de video op YouTube.",
+  "Press play in the video to start this song.":
+    "Druk op afspelen in de video om het nummer te starten.",
+  "Retry without autoplay": "Opnieuw zonder automatisch afspelen",
+  "Edit or remove songs below. Only the remaining songs will play.":
+    "Pas hieronder nummers aan of verwijder ze. Alleen de overgebleven nummers worden afgespeeld.",
   "Mark next song": "Volgende nummer afstrepen",
   "Next song": "Volgend nummer",
   "Open playlist on YouTube": "Open afspeellijst op YouTube",
@@ -156,9 +177,16 @@ const translations = {
   "Song {count} label": "Naam van nummer {count}",
   "Remove song {count}": "Verwijder nummer {count}",
   "Song labels cannot be empty.": "Namen van nummers mogen niet leeg zijn.",
-  "Song labels must be unique.": "Namen van nummers moeten uniek zijn.",
-  "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.":
-    "Plak de URL van een openbare YouTube- of Spotify-afspeellijst. Gebruik unieke nummers, verander de volgorde niet en speel buiten de app af met shuffle uit.",
+  "Duplicate song labels": "Dubbele namen van nummers",
+  "Edit song {count}": "Nummer {count} bewerken",
+  "Select a song number to edit or remove it. Auto-fix adds numbers to repeated labels and keeps every song in order.":
+    "Kies een nummer om het te bewerken of te verwijderen. Automatisch oplossen nummert dubbele namen en behoudt alle nummers in de oorspronkelijke volgorde.",
+  "Auto-fix labels": "Namen automatisch aanpassen",
+  "Open playlist on YouTube Music": "Open afspeellijst op YouTube Music",
+  "If you change the original playlist, import it again here.":
+    "Heb je de oorspronkelijke afspeellijst aangepast? Importeer deze dan hier opnieuw.",
+  "Paste a public YouTube, YouTube Music or Spotify playlist URL. Play YouTube songs here in order or at random. Play Spotify externally with shuffle off.":
+    "Plak de URL van een openbare afspeellijst van YouTube, YouTube Music of Spotify. Speel YouTube-nummers hier op volgorde of willekeurig af. Speel Spotify buiten de app af met shuffle uit.",
   Drawn: "Getrokken",
   "Card links": "Kaartlinks",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",
@@ -240,8 +268,8 @@ const translations = {
   "This game has no named players yet.": "Dit spel heeft nog geen spelersnamen.",
   "Choose at least one winning pattern.": "Kies minstens één winnend patroon.",
   "Please enter a valid YouTube playlist URL.": "Vul een geldige YouTube-afspeellijst-URL in.",
-  "Please enter a valid YouTube or Spotify playlist URL.":
-    "Vul een geldige YouTube- of Spotify-afspeellijst-URL in.",
+  "Please enter a valid YouTube, YouTube Music or Spotify playlist URL.":
+    "Vul een geldige URL van een YouTube-, YouTube Music- of Spotify-afspeellijst in.",
   "The organizer link is missing. Open your saved secret link.":
     "De spelleiderlink ontbreekt. Open je opgeslagen geheime link.",
   "Music bingo": "Muziekbingo",
@@ -295,8 +323,6 @@ const errorTranslations: Record<string, string> = {
     "Spotify-afspeellijsten mogen alleen nummers bevatten, zonder ontbrekende nummers, lokale bestanden of podcasts.",
   "Spotify song titles and artists must fit within 160 characters.":
     "Spotify-titels en artiesten moeten samen binnen 160 tekens passen.",
-  "Spotify playlists must contain unique songs. Remove duplicate tracks or matching titles and artists.":
-    "Spotify-afspeellijsten moeten unieke nummers bevatten. Verwijder dubbele nummers of gelijke titels en artiesten.",
   "The Spotify playlist changed during import. Please import it again.":
     "De Spotify-afspeellijst is tijdens het importeren gewijzigd. Importeer deze opnieuw.",
   "A Spotify playlist with matching songs is required.":

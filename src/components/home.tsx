@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
+  ArrowUpRight,
   Check,
   ChevronDown,
   Download,
@@ -11,6 +12,7 @@ import {
   Sparkles,
   Text,
   Trash2,
+  TriangleAlert,
 } from "lucide-react";
 import { AlertDialog } from "radix-ui";
 import {
@@ -142,19 +144,45 @@ function RecentGame({
     </div>
   );
 }
-function playlistId(input: string): string | undefined {
+function youtubePlaylistFromUrl(input: string) {
   try {
     const url = new URL(input);
     if (
       url.hostname !== "youtube.com" &&
       url.hostname !== "www.youtube.com" &&
-      url.hostname !== "m.youtube.com"
+      url.hostname !== "m.youtube.com" &&
+      url.hostname !== "music.youtube.com"
     )
       return undefined;
-    return url.searchParams.get("list") ?? undefined;
+    const id = url.searchParams.get("list");
+    if (id) return { id, host: url.hostname };
   } catch {
     return undefined;
   }
+}
+function normalizedLabel(label: string) {
+  return label.trim().toLocaleLowerCase();
+}
+function numberDuplicateLabels(songs: ImportedSong[], duplicates: Map<string, number[]>) {
+  // Reserve original labels so a suffix never displaces a later song.
+  const used = new Set(songs.map((song) => normalizedLabel(song.label)));
+  const fixed = songs.slice();
+  for (const indexes of duplicates.values()) {
+    let number = 1;
+    for (let i = 1; i < indexes.length; i++) {
+      const index = indexes[i];
+      const song = songs[index];
+      const base = song.label.trim();
+      let label: string;
+      do {
+        const suffix = ` (${++number})`;
+        label = base.slice(0, 160 - suffix.length).trimEnd() + suffix;
+      } while (used.has(normalizedLabel(label)));
+      used.add(normalizedLabel(label));
+      fixed[index] = { ...song, label };
+    }
+  }
+  return fixed;
 }
 function PlaylistImporting() {
   const { t } = useLanguage();
@@ -295,18 +323,39 @@ export function BingoCreate() {
       .filter(Boolean);
   const music = type === "youtube" || type === "spotify";
   const spotifyId = spotifyPlaylistIdFromUrl(url);
-  const importedOptions = songs?.map((song) => song.label) ?? [];
-  const normalizedOptions = importedOptions.map((option) => option.trim().toLocaleLowerCase());
+  const youtube = music && !spotifyId ? youtubePlaylistFromUrl(url) : undefined;
+  const preview = useRef<HTMLDetailsElement>(null);
+  const duplicates = useMemo(() => {
+    const groups = new Map<string, number[]>();
+    songs?.forEach((song, index) => {
+      const label = normalizedLabel(song.label);
+      if (!label) return;
+      const group = groups.get(label);
+      if (group) group.push(index);
+      else groups.set(label, [index]);
+    });
+    for (const [label, indexes] of groups) {
+      if (indexes.length === 1) groups.delete(label);
+    }
+    return groups;
+  }, [songs]);
   const songError =
     songs === null
       ? ""
-      : normalizedOptions.some((option) => !option)
+      : songs.some((song) => !song.label.trim())
         ? t("Song labels cannot be empty.")
-        : new Set(normalizedOptions).size !== normalizedOptions.length
-          ? t("Song labels must be unique.")
-          : songs.length < minimumOptions(size)
-            ? t("At least {count} unique options", { count: minimumOptions(size) })
-            : "";
+        : songs.length < minimumOptions(size)
+          ? t("At least {count} unique options", { count: minimumOptions(size) })
+          : "";
+  const canCreate = !busy && (!music || (songs !== null && !songError && !duplicates.size));
+  function editSong(index: number) {
+    const details = preview.current;
+    if (!details) return;
+    details.open = true;
+    const input = details.querySelector<HTMLInputElement>(`li:nth-child(${index + 1}) input`);
+    input?.focus();
+    input?.select();
+  }
   function changeType(next: CreateGame["type"]) {
     if (next === type) return;
     setType(next);
@@ -315,10 +364,9 @@ export function BingoCreate() {
     setError("");
   }
   async function importPlaylist() {
-    const spotifyId = spotifyPlaylistIdFromUrl(url);
-    const id = spotifyId ?? playlistId(url);
+    const id = spotifyId ?? youtube?.id;
     if (!id) {
-      setError(t("Please enter a valid YouTube or Spotify playlist URL."));
+      setError(t("Please enter a valid YouTube, YouTube Music or Spotify playlist URL."));
       return;
     }
     setImporting(true);
@@ -339,11 +387,11 @@ export function BingoCreate() {
       } else {
         const { entries } = await api.youtube(id);
         setSongs(
-          entries.map((entry, key) => ({
+          entries.map(({ title, videoId }, key) => ({
             source: "youtube",
             key,
-            label: entry.title,
-            videoId: entry.videoId,
+            label: title,
+            videoId,
           })),
         );
         setType("youtube");
@@ -356,6 +404,7 @@ export function BingoCreate() {
   }
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (!canCreate) return;
     setCreating(true);
     setError("");
     try {
@@ -364,11 +413,11 @@ export function BingoCreate() {
         type,
         size,
         rules: ["lines"],
-        options: type === "free" ? lines(options) : music ? importedOptions : [],
+        options: type === "free" ? lines(options) : (songs?.map((song) => song.label) ?? []),
         names: lines(names),
         ...(type === "youtube"
           ? {
-              playlistId: playlistId(url),
+              playlistId: youtube?.id,
               videoIds: songs?.flatMap((song) => (song.source === "youtube" ? [song.videoId] : [])),
             }
           : type === "spotify"
@@ -474,7 +523,7 @@ export function BingoCreate() {
             <div className="stack">
               <p>
                 {t(
-                  "Paste a public YouTube or Spotify playlist URL. Use unique songs, keep the order unchanged, and play outside the app with shuffle off.",
+                  "Paste a public YouTube, YouTube Music or Spotify playlist URL. Play YouTube songs here in order or at random. Play Spotify externally with shuffle off.",
                 )}{" "}
                 {t("At least {count} unique options", { count: minimumOptions(size) })}
               </p>
@@ -487,6 +536,7 @@ export function BingoCreate() {
                   onChange={(event) => {
                     setUrl(event.target.value);
                     setSongs(null);
+                    setError("");
                   }}
                 />
               </label>
@@ -502,28 +552,94 @@ export function BingoCreate() {
               {importing && <PlaylistImporting />}
               {songs !== null && (
                 <>
-                  <p className="import-success" role="status">
-                    <span className="import-success-icon" aria-hidden="true">
-                      <Check size={18} strokeWidth={3} />
-                    </span>
-                    {t("{count} songs ready in playlist order.", {
-                      count: importedOptions.length,
-                    })}
-                  </p>
-                  {type === "spotify" && spotifyId && <SpotifyLink playlistId={spotifyId} />}
+                  {duplicates.size > 0 ? (
+                    <section className="duplicate-songs" aria-labelledby="duplicate-title">
+                      <div role="alert">
+                        <h3 id="duplicate-title">
+                          <TriangleAlert size={20} aria-hidden="true" />
+                          {t("Duplicate song labels")}
+                        </h3>
+                        <ul>
+                          {Array.from(duplicates, ([label, indexes]) => (
+                            <li key={label}>
+                              <strong>{songs[indexes[0]].label.trim()}</strong>
+                              {indexes.map((index) => (
+                                <button
+                                  key={songs[index].key}
+                                  type="button"
+                                  className="choice"
+                                  aria-label={t("Edit song {count}", { count: index + 1 })}
+                                  onClick={() => editSong(index)}
+                                >
+                                  #{index + 1}
+                                </button>
+                              ))}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <p>
+                        {t(
+                          "Select a song number to edit or remove it. Auto-fix adds numbers to repeated labels and keeps every song in order.",
+                        )}
+                      </p>
+                      <div className="choice-row">
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={busy}
+                          onClick={() => setSongs(numberDuplicateLabels(songs, duplicates))}
+                        >
+                          <Sparkles size={18} aria-hidden="true" />
+                          {t("Auto-fix labels")}
+                        </button>
+                        {youtube && (
+                          <a
+                            className="secondary"
+                            href={`https://${youtube.host}/playlist?list=${encodeURIComponent(youtube.id)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {youtube.host === "music.youtube.com"
+                              ? t("Open playlist on YouTube Music")
+                              : t("Open playlist on YouTube")}
+                            <ArrowUpRight size={18} aria-hidden="true" />
+                          </a>
+                        )}
+                        {spotifyId && <SpotifyLink playlistId={spotifyId} />}
+                      </div>
+                      <p className="import-edit-help">
+                        {t("If you change the original playlist, import it again here.")}
+                      </p>
+                    </section>
+                  ) : (
+                    <>
+                      {!songError && (
+                        <p className="import-success" role="status">
+                          <span className="import-success-icon" aria-hidden="true">
+                            <Check size={18} strokeWidth={3} />
+                          </span>
+                          {t("{count} songs ready in playlist order.", { count: songs.length })}
+                        </p>
+                      )}
+                      {spotifyId && <SpotifyLink playlistId={spotifyId} />}
+                    </>
+                  )}
                   <p className="import-edit-help">
                     {t(
-                      "Edit or remove songs below. Skip removed songs when playing your playlist.",
+                      type === "spotify"
+                        ? "Edit or remove songs below. Skip removed songs when playing your playlist."
+                        : "Edit or remove songs below. Only the remaining songs will play.",
                     )}
                   </p>
-                  <details className="imported-songs">
+                  <details className="imported-songs" ref={preview}>
                     <summary>
                       <span className="imported-songs-heading">
                         <ListMusic size={19} aria-hidden="true" />
                         {t("Imported songs")}
                       </span>
                       <span className="imported-songs-count" aria-hidden="true">
-                        {importedOptions.length}
+                        {songs.length}
                       </span>
                       <ChevronDown
                         className="imported-songs-chevron"
@@ -537,6 +653,9 @@ export function BingoCreate() {
                           <div className="playlist-song">
                             <input
                               aria-label={t("Song {count} label", { count: index + 1 })}
+                              aria-invalid={
+                                !song.label.trim() || duplicates.has(normalizedLabel(song.label))
+                              }
                               value={song.label}
                               maxLength={160}
                               disabled={busy}
@@ -597,7 +716,7 @@ export function BingoCreate() {
               {error}
             </p>
           )}
-          <button className="primary" disabled={busy || (music && !!songError)}>
+          <button className="primary" disabled={!canCreate}>
             {creating ? t("Creating…") : t("Create my bingo")} <ArrowRight size={18} />
           </button>
         </form>

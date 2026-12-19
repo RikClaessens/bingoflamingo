@@ -900,6 +900,27 @@ legend {
   background: linear-gradient(140deg, #fff0f4, #fff8e4);
   color: #292333;
 }
+.draw-panel small {
+  color: #615361;
+  overflow-wrap: anywhere;
+}
+.youtube-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.youtube-player iframe {
+  width: 100%;
+  min-height: 200px;
+  aspect-ratio: 16 / 9;
+  border: 0;
+  border-radius: 0.85rem;
+  background: #000;
+}
+.youtube-player p {
+  font-size: 0.9rem;
+}
 .latest-draw {
   font-family: "Lilita One", sans-serif;
   font-size: clamp(2.2rem, 6vw, 4rem);
@@ -963,6 +984,43 @@ legend {
   background: var(--mint);
   color: #292333;
   animation: import-success-pop 0.65s ease-out both;
+}
+.duplicate-songs {
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid var(--pink-soft);
+  border-radius: 1rem;
+  padding: 1rem;
+  background: color-mix(in srgb, var(--pink) 6%, var(--surface));
+  overflow-wrap: anywhere;
+}
+.duplicate-songs h3,
+.duplicate-songs li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.duplicate-songs h3 {
+  font-weight: 800;
+}
+.duplicate-songs h3 svg {
+  color: var(--hero-heading);
+}
+.duplicate-songs ul {
+  max-height: 12rem;
+  overflow-y: auto;
+  margin-top: 0.5rem;
+}
+.duplicate-songs li {
+  padding: 0.25rem;
+  flex-wrap: wrap;
+}
+.duplicate-songs .choice {
+  padding: 0.35rem 0.6rem;
+}
+.duplicate-songs .secondary:first-child {
+  background: var(--mint);
+  color: #292333;
 }
 .imported-songs {
   overflow: hidden;
@@ -1047,6 +1105,10 @@ legend {
 .playlist-song input:focus {
   border-color: var(--line);
   background: var(--surface);
+}
+.playlist-song input[aria-invalid="true"] {
+  border-color: var(--pink-soft);
+  background: color-mix(in srgb, var(--pink) 8%, var(--surface));
 }
 .playlist-song-remove {
   display: grid;
