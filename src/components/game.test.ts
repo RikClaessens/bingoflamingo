@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { cardOptions, numberOptions, type Game, type WinRule } from "../../shared/game";
 import { LanguageProvider } from "../lib/language";
 import { api } from "../lib/api";
-import { Card, Organizer } from "./game";
+import { Card, GameLanding, Organizer, Players } from "./game";
 
 vi.mock("../lib/api", () => ({
   api: {
@@ -115,6 +115,54 @@ it.each(["copied", "blocked", "denied"] as const)(
       else Reflect.deleteProperty(navigator, "clipboard");
       if (command) Object.defineProperty(document, "execCommand", command);
       else Reflect.deleteProperty(document, "execCommand");
+    }
+  },
+);
+
+it.each(["youtube", "spotify"] as const)(
+  "hides %s playlist links on the game, player picker, and card pages",
+  async (type) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const game: Game = {
+      id: "music-party",
+      title: "Music",
+      type,
+      size: 4,
+      options: numberOptions(4).map((number) => `Song ${number}`),
+      rules: ["lines"],
+      names: ["Player"],
+      draws: [],
+      version: 0,
+      createdAt: "2026-01-01T00:00:00Z",
+      playlistId: "3cEYpjA9oz9GiPac4AsH4n",
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(["game", game.id], game);
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    try {
+      for (const page of [
+        createElement(GameLanding, { id: game.id }),
+        createElement(Players, { id: game.id }),
+        createElement(Card, { id: game.id, number: "1" }),
+      ]) {
+        await act(async () =>
+          root.render(
+            createElement(
+              QueryClientProvider,
+              { client },
+              createElement(LanguageProvider, null, page),
+            ),
+          ),
+        );
+        expect(container.querySelector('a[href*="spotify.com"]')).toBeNull();
+        expect(container.querySelector('a[href*="youtube.com"]')).toBeNull();
+      }
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      container.remove();
     }
   },
 );

@@ -14,7 +14,6 @@ import { cardCelebration } from "../lib/card-celebration";
 import { cardMarksKey, readCardMarks } from "../lib/card-marks";
 import { useLanguage } from "../lib/language";
 import { saveGame } from "./home";
-import { SpotifyLink } from "./spotify-link";
 import { CopyLink } from "./copy-link";
 
 function useGame(id: string) {
@@ -36,7 +35,6 @@ function Header({ game }: { game: Game }) {
         <ArrowLeft size={16} /> {t("Home")}
       </a>
       <h1 className="page-title">{game.title}</h1>
-      {game.type === "spotify" && game.playlistId && <SpotifyLink playlistId={game.playlistId} />}
     </>
   );
 }
