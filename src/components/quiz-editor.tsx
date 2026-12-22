@@ -1,10 +1,16 @@
 import { useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, Trash2 } from "lucide-react";
 import { Popover } from "radix-ui";
-import { createQuizSchema, type QuizInput, type QuizStep } from "../../shared/quiz";
+import {
+  createQuizSchema,
+  youtubeClipSchema,
+  type QuizInput,
+  type QuizStep,
+} from "../../shared/quiz";
 import { api } from "../lib/api";
 import { useLanguage } from "../lib/language";
 import { saveQuiz } from "./home";
+import { YouTubeClip } from "./youtube-clip";
 
 type EditorQuestion = Extract<QuizStep, { type: "question" }> & { showScoreboardAfter: boolean };
 type EditorStep = Exclude<QuizStep, { type: "question" }> | EditorQuestion;
@@ -24,7 +30,11 @@ function editableSteps(steps: QuizStep[]): EditorStep[] {
     const step = steps[i];
     if (step.type === "question") {
       const showScoreboardAfter = steps[i + 1]?.type === "scoreboard";
-      result.push({ ...step, showScoreboardAfter });
+      result.push({
+        ...step,
+        answers: Array.from({ length: 4 }, (_, index) => step.answers[index] ?? ""),
+        showScoreboardAfter,
+      });
       if (showScoreboardAfter) i++;
     } else result.push(step);
   }
@@ -43,6 +53,10 @@ function quizSteps(steps: EditorStep[]): QuizStep[] {
   return steps.flatMap((step, index): QuizStep[] => {
     if (step.type !== "question") return [step];
     const { showScoreboardAfter, ...question } = step;
+    question.answers = question.answers.slice(
+      0,
+      question.answers[3].trim() ? 4 : question.answers[2].trim() ? 3 : 2,
+    );
     return showScoreboardAfter && index !== lastQuestion
       ? [question, { type: "scoreboard" }]
       : [question];
@@ -151,6 +165,12 @@ export function QuizEditor({
     setBusy(true);
     try {
       if (!steps.length) throw new Error(t("Add at least one step."));
+      if (
+        steps.some(
+          (step) => step.type === "question" && !step.answers[2].trim() && step.answers[3].trim(),
+        )
+      )
+        throw new Error(t("Fill in answer C before adding answer D."));
       const input = createQuizSchema.parse({ title, mode, steps: quizSteps(steps) });
       const { id, token } = existing ?? (await api.createQuiz(input));
       if (existing) await api.updateQuiz(id, token, input);
@@ -287,7 +307,7 @@ export function QuizEditor({
                         <div className="quiz-answer-input-row">
                           <input
                             id={`quiz-answer-${index}-${answerIndex}`}
-                            required
+                            required={answerIndex < 2}
                             maxLength={200}
                             value={answer}
                             onChange={(e) => {
@@ -319,6 +339,80 @@ export function QuizEditor({
                   seconds={step.seconds}
                   onChange={(seconds) => replace(index, { ...step, seconds })}
                 />
+                <label className="quiz-clip-toggle">
+                  <input
+                    type="checkbox"
+                    checked={!!step.clip}
+                    onChange={(event) =>
+                      replace(index, {
+                        ...step,
+                        clip: event.target.checked
+                          ? { url: "", start: 0, duration: 10 }
+                          : undefined,
+                      })
+                    }
+                  />
+                  {t("Show a YouTube fragment before the correct answer")}
+                </label>
+                {step.clip && (
+                  <div className="stack">
+                    <label>
+                      {t("YouTube video URL")}
+                      <input
+                        type="url"
+                        required
+                        maxLength={2048}
+                        value={step.clip.url}
+                        onChange={(event) =>
+                          replace(index, {
+                            ...step,
+                            clip: { ...step.clip!, url: event.target.value },
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      {t("Start time (seconds)")}
+                      <input
+                        type="number"
+                        min={0}
+                        max={10000000}
+                        step={1}
+                        required
+                        value={step.clip.start}
+                        onChange={(event) =>
+                          replace(index, {
+                            ...step,
+                            clip: { ...step.clip!, start: Number(event.target.value) },
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      {t("Fragment duration (seconds)")}
+                      <input
+                        type="number"
+                        min={1}
+                        max={86400}
+                        step={1}
+                        required
+                        value={step.clip.duration}
+                        onChange={(event) =>
+                          replace(index, {
+                            ...step,
+                            clip: { ...step.clip!, duration: Number(event.target.value) },
+                          })
+                        }
+                      />
+                    </label>
+                    {youtubeClipSchema.safeParse(step.clip).success && (
+                      <>
+                        <strong>{t("Preview")}</strong>
+                        <YouTubeClip clip={step.clip} />
+                      </>
+                    )}
+                  </div>
+                )}
                 {index !== lastQuestion && (
                   <>
                     <label className="quiz-scoreboard-toggle">

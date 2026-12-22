@@ -1660,12 +1660,24 @@ footer span {
 .quiz-editor {
   max-width: 850px;
 }
-.quiz-scoreboard-toggle {
+.quiz-video {
+  width: min(100%, 960px);
+  margin-inline: auto;
+}
+.quiz-video iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+.quiz-scoreboard-toggle,
+.quiz-clip-toggle {
   display: flex;
   align-items: center;
   gap: 0.6rem;
 }
-.quiz-scoreboard-toggle input {
+.quiz-scoreboard-toggle input,
+.quiz-clip-toggle input {
   width: 1.15rem;
   height: 1.15rem;
   accent-color: var(--pink);

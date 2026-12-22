@@ -55,6 +55,7 @@ function publicQuiz(quiz: Quiz, playerToken?: string) {
           question: step.question,
           ...(answersVisible ? { answers: step.answers } : {}),
           seconds: step.seconds,
+          ...(quiz.phase === "clip" && step.clip ? { clip: step.clip } : {}),
           ...(quiz.phase === "reveal" ? { correct: step.correct } : {}),
         }
       : step;
@@ -84,8 +85,8 @@ function publicQuiz(quiz: Quiz, playerToken?: string) {
     answered: quiz.answers.length,
     eligible: quiz.eligible.length,
     distribution:
-      quiz.phase === "results" || quiz.phase === "reveal"
-        ? [0, 1, 2, 3].map((choice) => quiz.answers.filter((a) => a.choice === choice).length)
+      (quiz.phase === "results" || quiz.phase === "reveal") && step?.type === "question"
+        ? step.answers.map((_, choice) => quiz.answers.filter((a) => a.choice === choice).length)
         : undefined,
     me: player
       ? {
@@ -221,6 +222,7 @@ export async function quizApi(
             "countdown",
             "question",
             "results",
+            "clip",
             "reveal",
             "slide",
             "finished",

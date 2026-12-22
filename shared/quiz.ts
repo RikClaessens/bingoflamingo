@@ -1,16 +1,49 @@
 import { z } from "zod";
 
 const text = z.string().trim().min(1).max(200);
+export function youtubeVideoId(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    const host = url.hostname.toLowerCase();
+    let id: string | null = null;
+    if (host === "youtu.be") id = url.pathname.slice(1);
+    else if (["youtube.com", "www.youtube.com", "m.youtube.com"].includes(host)) {
+      if (url.pathname === "/watch") id = url.searchParams.get("v");
+      else id = url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)\/?$/)?.[1] ?? null;
+    }
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+export const youtubeClipSchema = z.object({
+  url: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((value) => youtubeVideoId(value) !== null, {
+      message: "Enter a valid YouTube video URL.",
+    }),
+  start: z.number().int().min(0).max(10000000),
+  duration: z.number().int().min(1).max(86400),
+});
 export const quizStepSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("title"), title: text }),
   z.object({ type: z.literal("scoreboard") }),
-  z.object({
-    type: z.literal("question"),
-    question: text,
-    answers: z.tuple([text, text, text, text]),
-    correct: z.number().int().min(0).max(3),
-    seconds: z.number().int().min(5).max(300),
-  }),
+  z
+    .object({
+      type: z.literal("question"),
+      question: text,
+      answers: z.array(text).min(2).max(4),
+      correct: z.number().int().min(0).max(3),
+      seconds: z.number().int().min(5).max(300),
+      clip: youtubeClipSchema.optional(),
+    })
+    .refine((question) => question.correct < question.answers.length, {
+      path: ["correct"],
+      message: "Choose a filled-in answer as the correct answer.",
+    }),
 ]);
 export const createQuizSchema = z.object({
   title: text,
@@ -41,7 +74,7 @@ export const quizSettingsSchema = z.object({ answerDelay: answerDelaySchema });
 export type Quiz = QuizInput & {
   id: string;
   version: number;
-  phase: "lobby" | "countdown" | "question" | "results" | "reveal" | "slide" | "finished";
+  phase: "lobby" | "countdown" | "question" | "results" | "clip" | "reveal" | "slide" | "finished";
   step: number;
   startsAt: number | null;
   answerDelay?: number | null;
@@ -65,9 +98,10 @@ export type PublicQuiz = {
     | {
         type: "question";
         question: string;
-        answers?: [string, string, string, string];
+        answers?: string[];
         seconds: number;
         correct?: number;
+        clip?: z.infer<typeof youtubeClipSchema>;
       };
   startsAt: number | null;
   answersAt?: number | null;
@@ -137,7 +171,11 @@ export function resetQuiz(quiz: Quiz): Quiz {
 }
 
 export function advanceQuiz(quiz: Quiz, now: number): Quiz {
-  if (quiz.phase === "results") return { ...quiz, phase: "reveal" };
+  if (quiz.phase === "results") {
+    const step = quiz.steps[quiz.step];
+    return { ...quiz, phase: step?.type === "question" && step.clip ? "clip" : "reveal" };
+  }
+  if (quiz.phase === "clip") return { ...quiz, phase: "reveal" };
   if (quiz.phase === "countdown" || quiz.phase === "question")
     throw new Error("Wait for the question to finish.");
   if (quiz.phase === "finished") throw new Error("The quiz has finished.");
@@ -210,7 +248,8 @@ export function answerQuiz(quiz: Quiz, playerId: string, choice: number, now: nu
   const start = answersStart(current);
   if (current.phase !== "question" || step?.type !== "question" || start === null || now < start)
     throw new Error("This question is not accepting answers.");
-  if (!Number.isInteger(choice) || choice < 0 || choice > 3) throw new Error("Invalid answer.");
+  if (!Number.isInteger(choice) || choice < 0 || choice >= step.answers.length)
+    throw new Error("Invalid answer.");
   if (!current.eligible.includes(playerId))
     throw new Error("You joined after this question began.");
   if (current.answers.some((answer) => answer.playerId === playerId))

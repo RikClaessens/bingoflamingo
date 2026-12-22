@@ -17,6 +17,152 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("saves two to four answers, rejects a gap before D, and requires a filled correct answer", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const input: QuizInput = {
+    title: "Quiz",
+    mode: "correct",
+    steps: [{ type: "question", question: "Which?", answers: ["A", "B"], correct: 0, seconds: 30 }],
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          LanguageProvider,
+          null,
+          createElement(QuizEditor, { existing: { id: "quiz", token: "secret", input } }),
+        ),
+      ),
+    );
+    const answer = (index: number) => {
+      const field = container.querySelector<HTMLInputElement>(`#quiz-answer-0-${index}`);
+      if (!field) throw new Error("Missing answer field");
+      return field;
+    };
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!setValue) throw new Error("Missing input setter");
+    const change = async (index: number, value: string) => {
+      await act(async () => {
+        setValue.call(answer(index), value);
+        answer(index).dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    const submit = async () => {
+      const form = container.querySelector("form");
+      if (!form) throw new Error("Missing form");
+      await act(async () =>
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+      );
+    };
+    expect([0, 1, 2, 3].map((index) => answer(index).required)).toEqual([true, true, false, false]);
+    expect([answer(2).value, answer(3).value]).toEqual(["", ""]);
+    await submit();
+    expect(api.updateQuiz).toHaveBeenLastCalledWith("quiz", "secret", input);
+    vi.mocked(api.updateQuiz).mockClear();
+    await change(3, "D");
+    await submit();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "Fill in answer C before adding answer D.",
+    );
+    expect(api.updateQuiz).not.toHaveBeenCalled();
+    await change(2, "C");
+    await submit();
+    expect(api.updateQuiz).toHaveBeenLastCalledWith("quiz", "secret", {
+      ...input,
+      steps: [{ ...input.steps[0], answers: ["A", "B", "C", "D"] }],
+    });
+    vi.mocked(api.updateQuiz).mockClear();
+    await change(3, "");
+    await submit();
+    expect(api.updateQuiz).toHaveBeenLastCalledWith("quiz", "secret", {
+      ...input,
+      steps: [{ ...input.steps[0], answers: ["A", "B", "C"] }],
+    });
+    const selectC = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Mark answer C as correct"]',
+    );
+    if (!selectC) throw new Error("Missing correct-answer control");
+    await act(async () => selectC.click());
+    await change(2, " ");
+    vi.mocked(api.updateQuiz).mockClear();
+    await submit();
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "Choose a filled-in answer as the correct answer.",
+    );
+    expect(api.updateQuiz).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it("previews and saves the configured fragment with its question", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const clip = { url: "https://youtu.be/abcdefghijk", start: 20, duration: 8 };
+  const input: QuizInput = {
+    title: "Quiz",
+    mode: "correct",
+    steps: [
+      {
+        type: "question",
+        question: "Which?",
+        answers: ["A", "B", "C", "D"],
+        correct: 0,
+        seconds: 30,
+        clip,
+      },
+    ],
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          LanguageProvider,
+          null,
+          createElement(QuizEditor, { existing: { id: "quiz", token: "secret", input } }),
+        ),
+      ),
+    );
+    const frame = container.querySelector("iframe");
+    if (!frame) throw new Error("Missing preview");
+    const url = new URL(frame.src);
+    expect(url.searchParams.get("start")).toBe("20");
+    expect(url.searchParams.get("end")).toBe("28");
+    expect(url.searchParams.get("autoplay")).toBe("0");
+    const start = container.querySelector<HTMLInputElement>('input[type="number"][max="10000000"]');
+    if (!start) throw new Error("Missing start time");
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!setValue) throw new Error("Missing input setter");
+    await act(async () => {
+      setValue.call(start, "25");
+      start.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const updatedFrame = container.querySelector("iframe");
+    if (!updatedFrame) throw new Error("Missing updated preview");
+    const updatedUrl = new URL(updatedFrame.src);
+    expect(updatedUrl.searchParams.get("start")).toBe("25");
+    expect(updatedUrl.searchParams.get("end")).toBe("33");
+    const form = container.querySelector("form");
+    if (!form) throw new Error("Missing form");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(api.updateQuiz).toHaveBeenCalledWith("quiz", "secret", {
+      ...input,
+      steps: [{ ...input.steps[0], clip: { ...clip, start: 25 } }],
+    });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it("enables scoreboards on new questions except the last, even with a trailing title", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");

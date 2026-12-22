@@ -227,6 +227,92 @@ it("plays a quiz concurrently without exposing answers before reveal", async () 
   }
 });
 
+it("keeps a question's fragment hidden until the quizmaster opens it, then reveals the answer", async () => {
+  const clip = { url: "https://youtu.be/abcdefghijk", start: 5, duration: 10 };
+  const created = await handler(
+    event("POST", "/quizzes", {
+      title: "Video quiz",
+      mode: "correct",
+      steps: [
+        {
+          type: "question",
+          question: "Which?",
+          answers: ["A", "B", "C", "D"],
+          correct: 1,
+          seconds: 5,
+          clip,
+        },
+      ],
+    }),
+  );
+  const { id, token } = JSON.parse(created.body ?? "{}");
+  const path = `/quizzes/${id}`;
+  expect(
+    (await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby" }, token)))
+      .statusCode,
+  ).toBe(200);
+  const countdown = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+  expect(countdown.current).not.toHaveProperty("clip");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 12000);
+  try {
+    const results = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(results.phase).toBe("results");
+    expect(results.current).not.toHaveProperty("clip");
+    expect(
+      (await handler(event("POST", `${path}/advance`, { step: 0, phase: "results" }, token)))
+        .statusCode,
+    ).toBe(200);
+    const fragment = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(fragment).toMatchObject({ phase: "clip", current: { clip } });
+    expect(fragment.current).not.toHaveProperty("correct");
+    expect(
+      (await handler(event("POST", `${path}/advance`, { step: 0, phase: "clip" }, token)))
+        .statusCode,
+    ).toBe(200);
+    const reveal = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(reveal).toMatchObject({ phase: "reveal", current: { correct: 1 } });
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("publishes only the configured answers and rejects an out-of-range choice", async () => {
+  const clock = vi.spyOn(Date, "now");
+  let now = Date.now();
+  clock.mockImplementation(() => now);
+  try {
+    const created = await handler(
+      event("POST", "/quizzes", {
+        title: "Two answers",
+        mode: "correct",
+        steps: [
+          { type: "question", question: "Which?", answers: ["A", "B"], correct: 1, seconds: 30 },
+        ],
+      }),
+    );
+    expect(created.statusCode).toBe(201);
+    const { id, token } = JSON.parse(created.body ?? "{}");
+    const path = `/quizzes/${id}`;
+    const joined = await handler(event("POST", `${path}/join`, { name: "Player" }));
+    const playerToken = JSON.parse(joined.body ?? "{}").token;
+    await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby" }, token));
+    now += 7000;
+    const live = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(live.current.answers).toEqual(["A", "B"]);
+    const answer = (choice: number) => {
+      const request = event("POST", `${path}/answer`, { choice, step: 0 });
+      request.headers["x-player-token"] = playerToken;
+      return handler(request);
+    };
+    expect((await answer(2)).statusCode).toBe(400);
+    expect((await answer(1)).statusCode).toBe(200);
+    const results = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(results.distribution).toEqual([0, 1]);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it("accepts a burst of simultaneous player answers without losing scores", async () => {
   const clock = vi.spyOn(Date, "now");
   let now = Date.now();

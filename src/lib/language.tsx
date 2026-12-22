@@ -33,6 +33,7 @@ const translations = {
   Scoreboard: "Scorebord",
   "Slide title": "Titel van scherm",
   "Answer {letter}": "Antwoord {letter}",
+  "Fill in answer C before adding answer D.": "Vul antwoord C in voordat je antwoord D toevoegt.",
   "Correct answer": "Goed antwoord",
   "Choose the correct answer": "Kies het juiste antwoord",
   "Mark answer {letter} as correct": "Markeer antwoord {letter} als juist",
@@ -54,6 +55,16 @@ const translations = {
   "Next up": "Hierna",
   "No more steps": "Geen onderdelen meer",
   "Show correct answer": "Toon het goede antwoord",
+  "YouTube fragment": "YouTube-fragment",
+  "Show fragment": "Toon fragment",
+  "Show a YouTube fragment before the correct answer":
+    "Toon een YouTube-fragment voor het goede antwoord",
+  "YouTube video URL": "URL van YouTube-video",
+  "Start time (seconds)": "Starttijd (seconden)",
+  "Fragment duration (seconds)": "Duur van het fragment (seconden)",
+  "Enter a valid YouTube video URL.": "Vul een geldige URL van een YouTube-video in.",
+  "If playback doesn't start, press play on the video. Sound may require a click.":
+    "Start de video met de afspeelknop als deze niet vanzelf begint. Geluid kan een klik vereisen.",
   "Next step": "Volgend onderdeel",
   "Start quiz": "Start de quiz",
   "Show answers": "Toon antwoorden",
@@ -271,6 +282,8 @@ const errorTranslations: Record<string, string> = {
   "You joined after this question began.": "Je deed mee nadat deze vraag begon.",
   "You have already answered.": "Je hebt al geantwoord.",
   "Invalid answer.": "Ongeldig antwoord.",
+  "Choose a filled-in answer as the correct answer.":
+    "Kies een ingevuld antwoord als het juiste antwoord.",
   "This question has changed.": "Deze vraag is gewijzigd.",
   "The quiz has changed. Please try again.": "De quiz is gewijzigd. Probeer het opnieuw.",
   "The quiz is busy. Please try again.": "De quiz is druk. Probeer het opnieuw.",

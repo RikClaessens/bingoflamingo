@@ -189,7 +189,7 @@ export class BingoStack extends Stack {
           override: true,
         },
         contentSecurityPolicy: {
-          contentSecurityPolicy: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://${socket.apiId}.execute-api.${this.region}.${this.urlSuffix}; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+          contentSecurityPolicy: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://${socket.apiId}.execute-api.${this.region}.${this.urlSuffix}; font-src 'self' data:; frame-src https://www.youtube.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
           override: true,
         },
       },

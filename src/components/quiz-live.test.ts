@@ -24,6 +24,126 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("shows only the available answers on the screen and player page", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const now = Date.now();
+  live.quiz = {
+    id: "quiz",
+    title: "Quiz",
+    mode: "correct",
+    phase: "question",
+    version: 1,
+    step: 0,
+    round: 0,
+    current: { type: "question", question: "Which?", answers: ["Yes", "No"], seconds: 30 },
+    startsAt: now,
+    players: [],
+    answered: 0,
+    eligible: 1,
+    me: { id: "player", answered: false, eligible: true },
+    serverNow: now,
+  };
+  const screen = document.createElement("div");
+  const player = document.createElement("div");
+  document.body.append(screen, player);
+  const screenRoot = createRoot(screen);
+  const playerRoot = createRoot(player);
+  try {
+    await act(async () => {
+      screenRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizScreen, { id: "quiz" })),
+      );
+      playerRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizPlayer, { id: "quiz" })),
+      );
+    });
+    expect(screen.querySelectorAll(".quiz-option")).toHaveLength(2);
+    expect(player.querySelectorAll("button.quiz-option")).toHaveLength(2);
+    live.quiz = { ...live.quiz, phase: "results", distribution: [1, 0] };
+    await act(async () =>
+      screenRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizScreen, { id: "quiz" })),
+      ),
+    );
+    expect(screen.querySelectorAll(".quiz-result")).toHaveLength(2);
+  } finally {
+    await act(async () => {
+      screenRoot.unmount();
+      playerRoot.unmount();
+    });
+    screen.remove();
+    player.remove();
+  }
+});
+
+it("plays the configured fragment only on the big screen and removes it when revealing the answer", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const clip = { url: "https://youtu.be/abcdefghijk", start: 15, duration: 7 };
+  live.quiz = {
+    id: "quiz",
+    title: "Quiz",
+    mode: "correct",
+    phase: "clip",
+    version: 1,
+    step: 0,
+    round: 0,
+    current: { type: "question", question: "Which?", seconds: 30, clip },
+    startsAt: null,
+    players: [],
+    answered: 0,
+    eligible: 0,
+    me: { id: "player", answered: true, eligible: true },
+    serverNow: Date.now(),
+  };
+  const screen = document.createElement("div");
+  const player = document.createElement("div");
+  document.body.append(screen, player);
+  const screenRoot = createRoot(screen);
+  const playerRoot = createRoot(player);
+  try {
+    await act(async () => {
+      screenRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizScreen, { id: "quiz" })),
+      );
+      playerRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizPlayer, { id: "quiz" })),
+      );
+    });
+    const frame = screen.querySelector("iframe");
+    if (!frame) throw new Error("Missing video");
+    const url = new URL(frame.src);
+    expect(url.searchParams.get("start")).toBe("15");
+    expect(url.searchParams.get("end")).toBe("22");
+    expect(url.searchParams.get("autoplay")).toBe("1");
+    expect(frame.getAttribute("allow")).toContain("autoplay");
+    expect(player.querySelector("iframe")).toBeNull();
+    live.quiz = {
+      ...live.quiz,
+      phase: "reveal",
+      current: {
+        type: "question",
+        question: "Which?",
+        answers: ["A", "B", "C", "D"],
+        correct: 1,
+        seconds: 30,
+      },
+    };
+    await act(async () =>
+      screenRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizScreen, { id: "quiz" })),
+      ),
+    );
+    expect(screen.querySelector("iframe")).toBeNull();
+  } finally {
+    await act(async () => {
+      screenRoot.unmount();
+      playerRoot.unmount();
+    });
+    screen.remove();
+    player.remove();
+  }
+});
+
 it("holds the previous scoreboard for one second, then springs to the new scores over 1.5 seconds", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: false }));

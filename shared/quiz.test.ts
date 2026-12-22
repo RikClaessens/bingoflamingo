@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   advanceQuiz,
   answerQuiz,
+  createQuizSchema,
   newQuiz,
   resetQuiz,
   showQuizAnswers,
   updateQuizClock,
+  youtubeVideoId,
 } from "./quiz";
 
 const question = {
@@ -25,6 +27,86 @@ function playing(mode: "timed" | "correct" = "timed", answerDelay: number | null
 }
 
 describe("quiz progression", () => {
+  it("accepts two to four consecutive answers and requires the correct answer to exist", () => {
+    const input = {
+      title: "Test",
+      mode: "correct",
+      steps: [{ ...question, answers: ["A", "B"] }],
+    };
+    expect(createQuizSchema.safeParse(input).success).toBe(true);
+    expect(
+      createQuizSchema.safeParse({ ...input, steps: [{ ...question, answers: ["A"] }] }).success,
+    ).toBe(false);
+    expect(
+      createQuizSchema.safeParse({ ...input, steps: [{ ...question, answers: ["A", "B", "C"] }] })
+        .success,
+    ).toBe(true);
+    expect(
+      createQuizSchema.safeParse({
+        ...input,
+        steps: [{ ...question, answers: ["A", "B", "", "D"] }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createQuizSchema.safeParse({
+        ...input,
+        steps: [{ ...question, answers: ["A", "B"], correct: 2 }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects choices that do not exist on a two-answer question", () => {
+    const quiz = newQuiz("quiz", {
+      title: "Test",
+      mode: "correct",
+      steps: [{ ...question, answers: ["A", "B"] }],
+    });
+    quiz.players = [{ id: "a", name: "A", tokenHash: "a", seenAt: 10000, score: 0 }];
+    const current = advanceQuiz({ ...quiz, answerDelay: 0 }, 10000);
+    expect(() => answerQuiz(current, "a", 2, 13000)).toThrow("Invalid answer.");
+    expect(answerQuiz(current, "a", 1, 13000).players[0].score).toBe(1);
+  });
+
+  it("plays an optional fragment between results and the correct answer", () => {
+    const clip = { url: "https://youtu.be/abcdefghijk", start: 17, duration: 12 };
+    const quiz = newQuiz("quiz", {
+      title: "Test",
+      mode: "correct",
+      steps: [{ ...question, clip }],
+    });
+    const results = { ...advanceQuiz(quiz, 0), phase: "results" as const };
+    const fragment = advanceQuiz(results, 1000);
+    expect(fragment).toMatchObject({ phase: "clip", step: 0, answers: results.answers });
+    expect(advanceQuiz(fragment, 2000).phase).toBe("reveal");
+  });
+
+  it("validates YouTube URLs and fragment boundaries", () => {
+    const input = {
+      title: "Test",
+      mode: "correct",
+      steps: [
+        {
+          ...question,
+          clip: { url: "https://www.youtube.com/watch?v=abcdefghijk", start: 5, duration: 10 },
+        },
+      ],
+    };
+    expect(createQuizSchema.safeParse(input).success).toBe(true);
+    expect(youtubeVideoId("https://youtube.com.evil.test/watch?v=abcdefghijk")).toBeNull();
+    expect(youtubeVideoId("https://youtu.be/abcdefghijk?t=30")).toBe("abcdefghijk");
+    expect(
+      createQuizSchema.safeParse({
+        ...input,
+        steps: [{ ...question, clip: { ...input.steps[0].clip, duration: 0 } }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createQuizSchema.safeParse({
+        ...input,
+        steps: [{ ...question, clip: { ...input.steps[0].clip, start: -1 } }],
+      }).success,
+    ).toBe(false);
+  });
   it("uses a three second countdown and server-side scoring", () => {
     const quiz = playing();
     expect(() => answerQuiz(quiz, "a", 1, 12999)).toThrow();

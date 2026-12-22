@@ -17,6 +17,7 @@ import { api } from "../lib/api";
 import { useLanguage } from "../lib/language";
 import { useQuizLive } from "../lib/quiz-live";
 import { CopyLink } from "./copy-link";
+import { YouTubeClip } from "./youtube-clip";
 
 const avatarStyle = new Style(critters);
 function Critter({ id }: { id: string }) {
@@ -345,6 +346,8 @@ function phaseText(phase: OrganizerQuiz["phase"], t: ReturnType<typeof useLangua
       return t("Waiting for answers");
     case "results":
       return t("Answers");
+    case "clip":
+      return t("YouTube fragment");
     case "reveal":
       return t("Correct");
     case "slide":
@@ -638,6 +641,7 @@ export function QuizHost({ id }: { id: string }) {
           {current?.type === "title" && <h3>{current.title}</h3>}
           {(quiz.phase === "lobby" ||
             quiz.phase === "results" ||
+            quiz.phase === "clip" ||
             quiz.phase === "reveal" ||
             quiz.phase === "slide") && (
             <button
@@ -649,8 +653,12 @@ export function QuizHost({ id }: { id: string }) {
               {quiz.phase === "lobby"
                 ? t("Start quiz")
                 : quiz.phase === "results"
-                  ? t("Show correct answer")
-                  : t("Next step")}
+                  ? current?.type === "question" && current.clip
+                    ? t("Show fragment")
+                    : t("Show correct answer")
+                  : quiz.phase === "clip"
+                    ? t("Show correct answer")
+                    : t("Next step")}
             </button>
           )}
           <Dialog.Root
@@ -830,6 +838,12 @@ function QuizDisplay({ quiz, screen = false }: { quiz: PublicQuiz; screen?: bool
     );
   if (step?.type !== "question")
     return <div className="quiz-center">{t("Waiting for the quizmaster")}</div>;
+  if (quiz.phase === "clip")
+    return screen && step.clip ? (
+      <YouTubeClip clip={step.clip} autoplay />
+    ) : (
+      <div className="quiz-center">{t("Look at the big screen")}</div>
+    );
   if (quiz.phase === "results" || quiz.phase === "reveal")
     return <AnswerResults key={`${quiz.id}-${quiz.step}`} quiz={quiz} />;
   return (
@@ -1000,7 +1014,7 @@ export function QuizPlayer({ id }: { id: string }) {
         </div>
       ) : quiz.phase === "countdown" ? (
         <QuizDisplay quiz={quiz} />
-      ) : quiz.phase === "results" || quiz.phase === "reveal" ? (
+      ) : quiz.phase === "results" || quiz.phase === "clip" || quiz.phase === "reveal" ? (
         <QuizDisplay quiz={quiz} />
       ) : quiz.phase === "finished" || step?.type === "scoreboard" || step?.type === "title" ? (
         <QuizDisplay quiz={quiz} />
