@@ -31,6 +31,36 @@ function playing(mode: "timed" | "correct" = "timed", answerDelay: number | null
 }
 
 describe("quiz progression", () => {
+  it("validates section boundaries without changing existing title slides", () => {
+    const input = {
+      title: "Test",
+      mode: "correct",
+      steps: [
+        { type: "title", title: "Introduction" },
+        { type: "title", title: "Round", sectionSize: 2 },
+        question,
+        { type: "scoreboard" },
+      ],
+    };
+    expect(createQuizSchema.parse(input).steps).toEqual(input.steps);
+    expect(createQuizSchema.safeParse({ ...input, steps: [input.steps[1]] }).success).toBe(false);
+    expect(
+      createQuizSchema.safeParse({
+        ...input,
+        steps: [
+          { type: "title", title: "Round", sectionSize: 1 },
+          { type: "title", title: "Other" },
+        ],
+      }).success,
+    ).toBe(false);
+    expect(
+      createQuizSchema.safeParse({
+        ...input,
+        steps: [{ type: "title", title: "Round", sectionSize: 1 }, { type: "scoreboard" }],
+      }).success,
+    ).toBe(false);
+  });
+
   it("requires at least one accepted open answer", () => {
     const open = {
       type: "question",

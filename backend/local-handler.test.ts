@@ -48,6 +48,37 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
+it("persists sections while playing their titles as ordinary slides", async () => {
+  const steps = [
+    { type: "title", title: "Round one", sectionSize: 1 },
+    { type: "question", question: "Which?", answers: ["A", "B"], correct: 0, seconds: 30 },
+    { type: "title", title: "Break" },
+  ];
+  const created = await handler(
+    event("POST", "/quizzes", { title: "Sections", mode: "correct", steps }),
+  );
+  expect(created.statusCode).toBe(201);
+  const { id, token } = JSON.parse(created.body ?? "{}");
+  const path = `/quizzes/${id}`;
+  const host = JSON.parse((await handler(event("GET", path, {}, token))).body ?? "{}");
+  expect(host.steps).toEqual(steps);
+  expect(
+    (await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby", round: 0 }, token)))
+      .statusCode,
+  ).toBe(200);
+  const slide = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+  expect(slide).toMatchObject({ phase: "slide", current: { type: "title", title: "Round one" } });
+  expect(
+    (await handler(event("POST", `${path}/advance`, { step: 0, phase: "slide", round: 0 }, token)))
+      .statusCode,
+  ).toBe(200);
+  const question = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+  expect(question).toMatchObject({
+    phase: "countdown",
+    current: { type: "question", question: "Which?" },
+  });
+});
+
 it("keeps open-answer scores pending until authorized review and reveals accepted answers only afterwards", async () => {
   const clock = vi.spyOn(Date, "now");
   let now = Date.now();

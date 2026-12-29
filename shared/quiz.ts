@@ -29,7 +29,11 @@ export const youtubeClipSchema = z.object({
   duration: z.number().int().min(1).max(86400),
 });
 export const quizStepSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("title"), title: text }),
+  z.object({
+    type: z.literal("title"),
+    title: text,
+    sectionSize: z.number().int().min(0).max(49).optional(),
+  }),
   z.object({ type: z.literal("scoreboard") }),
   z
     .object({
@@ -59,11 +63,31 @@ export const quizStepSchema = z.discriminatedUnion("type", [
       },
     ),
 ]);
-export const createQuizSchema = z.object({
-  title: text,
-  mode: z.enum(["timed", "correct"]),
-  steps: z.array(quizStepSchema).min(1).max(50),
-});
+export const createQuizSchema = z
+  .object({
+    title: text,
+    mode: z.enum(["timed", "correct"]),
+    steps: z.array(quizStepSchema).min(1).max(50),
+  })
+  .superRefine(({ steps }, ctx) => {
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      if (step.type !== "title" || step.sectionSize === undefined) continue;
+      const end = i + step.sectionSize + 1;
+      if (
+        end > steps.length ||
+        steps
+          .slice(i + 1, end)
+          .some(
+            (entry, offset) =>
+              entry.type !== "question" &&
+              (entry.type !== "scoreboard" || steps[i + offset]?.type !== "question"),
+          )
+      )
+        ctx.addIssue({ code: "custom", path: ["steps", i], message: "Invalid section contents." });
+      i = end - 1;
+    }
+  });
 export type QuizStep = z.infer<typeof quizStepSchema>;
 export type QuizInput = z.infer<typeof createQuizSchema>;
 export type QuizPlayer = {

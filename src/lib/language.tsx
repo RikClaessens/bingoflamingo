@@ -47,6 +47,18 @@ const translations = {
   "This question is not awaiting review.": "Deze vraag kan nu niet worden nagekeken.",
   "Invalid open answer.": "Ongeldig open antwoord.",
   "Add title slide": "Titelscherm toevoegen",
+  "Add section": "Ronde toevoegen",
+  "New section": "Nieuwe ronde",
+  "Round name": "Naam van de ronde",
+  "Drag question": "Vraag slepen",
+  "Move section up": "Ronde omhoog",
+  "Move section down": "Ronde omlaag",
+  "Remove section": "Ronde verwijderen",
+  "Remove section?": "Ronde verwijderen?",
+  "This removes the section and all its questions.":
+    "Hiermee verwijder je de ronde en alle vragen daarin.",
+  "Drop here to move outside sections": "Sleep hierheen om de vraag buiten een ronde te plaatsen",
+  "Invalid section contents.": "Ongeldige inhoud van de ronde.",
   "Add scoreboard": "Scorebord toevoegen",
   "Show scoreboard after this question": "Toon het scorebord na deze vraag",
   "A quiz can have at most 50 steps, including scoreboards.":

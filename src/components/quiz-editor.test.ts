@@ -6,6 +6,7 @@ import type { QuizInput } from "../../shared/quiz";
 import { api } from "../lib/api";
 import { LanguageProvider } from "../lib/language";
 import { QuizEditor } from "./quiz-editor";
+import { editableSteps, moveQuestion, quizSteps } from "./quiz-editor-steps";
 
 vi.mock("../lib/api", () => ({
   api: { updateQuiz: vi.fn().mockRejectedValue(new Error("Save stopped")) },
@@ -15,6 +16,260 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("keeps section boundaries and scoreboards when questions move between sections or outside", () => {
+  const first = {
+    type: "question" as const,
+    question: "First",
+    answers: ["A", "B"],
+    correct: 0,
+    seconds: 30,
+  };
+  const second = { ...first, question: "Second" };
+  const third = { ...first, question: "Third" };
+  const steps: QuizInput["steps"] = [
+    { type: "title", title: "Round one", sectionSize: 2 },
+    first,
+    { type: "scoreboard" },
+    { type: "title", title: "Round two", sectionSize: 1 },
+    second,
+    third,
+  ];
+  let editor = editableSteps(steps);
+  expect(quizSteps(editor)).toEqual(steps);
+  const sections = editor.filter((entry) => entry.type === "section");
+  const questions = editor.filter((entry) => entry.type === "question");
+  editor = moveQuestion(editor, questions[0].id, sections[1].id);
+  expect(quizSteps(editor)).toEqual([
+    { type: "title", title: "Round one", sectionSize: 0 },
+    { type: "title", title: "Round two", sectionSize: 3 },
+    second,
+    first,
+    { type: "scoreboard" },
+    third,
+  ]);
+  editor = moveQuestion(editor, questions[1].id, "unsectioned");
+  expect(quizSteps(editor)).toEqual([
+    { type: "title", title: "Round one", sectionSize: 0 },
+    { type: "title", title: "Round two", sectionSize: 2 },
+    first,
+    { type: "scoreboard" },
+    third,
+    second,
+  ]);
+  expect(quizSteps(editableSteps(quizSteps(editor)))).toEqual(quizSteps(editor));
+});
+
+it("collapses and moves sections as units and removes them only after confirmation", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const question = {
+    type: "question" as const,
+    question: "First question",
+    answers: ["A", "B"],
+    correct: 0,
+    seconds: 30,
+  };
+  const input: QuizInput = {
+    title: "Quiz",
+    mode: "correct",
+    steps: [
+      { type: "title", title: "First round", sectionSize: 1 },
+      question,
+      { type: "title", title: "Second round", sectionSize: 1 },
+      { ...question, question: "Second question" },
+    ],
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          LanguageProvider,
+          null,
+          createElement(QuizEditor, { existing: { id: "quiz", token: "secret", input } }),
+        ),
+      ),
+    );
+    const section = (name: string) => {
+      const found = [...container.querySelectorAll<HTMLElement>(".quiz-section")].find((item) =>
+        item.textContent?.includes(name),
+      );
+      if (!found) throw new Error("Missing section");
+      return found;
+    };
+    const collapse =
+      section("First round").querySelector<HTMLButtonElement>(".quiz-section-toggle");
+    if (!collapse) throw new Error("Missing collapse button");
+    await act(async () => collapse.click());
+    expect(container.querySelector<HTMLInputElement>('input[value="First question"]')).toBeNull();
+    expect(
+      container.querySelector<HTMLInputElement>('input[value="Second question"]'),
+    ).not.toBeNull();
+    const up = section("Second round").querySelector<HTMLButtonElement>(
+      'button[aria-label="Move section up"]',
+    );
+    if (!up) throw new Error("Missing move button");
+    await act(async () => up.click());
+    const form = container.querySelector("form");
+    if (!form) throw new Error("Missing form");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(api.updateQuiz).toHaveBeenLastCalledWith("quiz", "secret", {
+      ...input,
+      steps: [input.steps[2], input.steps[3], input.steps[0], input.steps[1]],
+    });
+    const remove = section("First round").querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove section"]',
+    );
+    if (!remove) throw new Error("Missing remove button");
+    await act(async () => remove.click());
+    expect(document.body.textContent).toContain("This removes the section and all its questions.");
+    const confirm = [
+      ...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+    ].find((button) => button.textContent === "Remove section");
+    if (!confirm) throw new Error("Missing confirmation");
+    await act(async () => confirm.click());
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(api.updateQuiz).toHaveBeenLastCalledWith("quiz", "secret", {
+      ...input,
+      steps: [input.steps[2], input.steps[3]],
+    });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it("adds a section with an open question and preserves its round title on save", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const input: QuizInput = {
+    title: "Quiz",
+    mode: "correct",
+    steps: [{ type: "title", title: "Welcome" }],
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          LanguageProvider,
+          null,
+          createElement(QuizEditor, { existing: { id: "quiz", token: "secret", input } }),
+        ),
+      ),
+    );
+    const addSection = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Add section",
+    );
+    if (!addSection) throw new Error("Missing add section button");
+    await act(async () => addSection.click());
+    const section = container.querySelector(".quiz-section");
+    const round = section?.querySelector<HTMLInputElement>("input");
+    const addOpen = [...(section?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === "Add open question",
+    );
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!round || !addOpen || !setter) throw new Error("Missing section controls");
+    await act(async () => {
+      setter.call(round, "Round one");
+      round.dispatchEvent(new Event("input", { bubbles: true }));
+      addOpen.click();
+    });
+    const question = container.querySelector<HTMLInputElement>(
+      ".quiz-section-question input[required]",
+    );
+    const answer = container.querySelector<HTMLInputElement>(
+      ".quiz-section-question .quiz-answer-editor input",
+    );
+    if (!question || !answer) throw new Error("Missing open question");
+    await act(async () => {
+      setter.call(question, "Capital?");
+      question.dispatchEvent(new Event("input", { bubbles: true }));
+      setter.call(answer, "Paris");
+      answer.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = container.querySelector("form");
+    if (!form) throw new Error("Missing form");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(api.updateQuiz).toHaveBeenLastCalledWith("quiz", "secret", {
+      ...input,
+      steps: [
+        { type: "title", title: "Welcome" },
+        { type: "title", title: "Round one", sectionSize: 1 },
+        {
+          type: "question",
+          questionType: "open",
+          question: "Capital?",
+          answers: ["Paris"],
+          correct: 0,
+          seconds: 30,
+        },
+      ],
+    });
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it("reopens a collapsed section when its hidden question is invalid", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const input: QuizInput = {
+    title: "Quiz",
+    mode: "correct",
+    steps: [
+      { type: "title", title: "Round", sectionSize: 1 },
+      { type: "question", question: "Question", answers: ["A", "B"], correct: 0, seconds: 30 },
+    ],
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          LanguageProvider,
+          null,
+          createElement(QuizEditor, { existing: { id: "quiz", token: "secret", input } }),
+        ),
+      ),
+    );
+    const field = container.querySelector<HTMLInputElement>(
+      ".quiz-section-question input[required]",
+    );
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!field || !setter) throw new Error("Missing question");
+    await act(async () => {
+      setter.call(field, "");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const collapse = container.querySelector<HTMLButtonElement>(".quiz-section-toggle");
+    if (!collapse) throw new Error("Missing collapse button");
+    await act(async () => collapse.click());
+    expect(container.querySelector(".quiz-section-question")).toBeNull();
+    const form = container.querySelector("form");
+    if (!form) throw new Error("Missing form");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(container.querySelector(".quiz-section-question")).not.toBeNull();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(api.updateQuiz).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });
 
 it("switches question type and saves multiple accepted answers", async () => {

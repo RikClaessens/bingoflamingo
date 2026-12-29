@@ -1706,6 +1706,55 @@ footer span {
   display: flex;
   gap: 0.3rem;
 }
+.quiz-section {
+  border-color: var(--pink);
+}
+.quiz-section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.15rem;
+  font-weight: 800;
+  text-align: left;
+}
+.quiz-section-question {
+  margin-left: 1.5rem;
+}
+.quiz-drag-handle {
+  cursor: grab;
+  touch-action: none;
+}
+.quiz-drag-handle:active {
+  cursor: grabbing;
+}
+.quiz-drag-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 15rem;
+  max-width: 80vw;
+  padding: 0.75rem 1rem;
+  border: 2px solid var(--pink);
+  border-radius: 0.85rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 20%);
+  overflow-wrap: anywhere;
+}
+.quiz-drop-outside {
+  padding: 1rem;
+  border: 2px dashed var(--line);
+  border-radius: 0.85rem;
+  text-align: center;
+}
+.quiz-drop-active {
+  outline: 3px solid var(--pink);
+  outline-offset: 3px;
+}
 .quiz-answer-editor {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
