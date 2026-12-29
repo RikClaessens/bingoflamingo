@@ -3,11 +3,15 @@ import {
   advanceQuiz,
   answerQuiz,
   createQuizSchema,
+  gradeOpenAnswers,
   newQuiz,
+  normalizeOpenAnswer,
+  openAnswerGroups,
   resetQuiz,
   showQuizAnswers,
   updateQuizClock,
   youtubeVideoId,
+  type Quiz,
 } from "./quiz";
 
 const question = {
@@ -27,6 +31,86 @@ function playing(mode: "timed" | "correct" = "timed", answerDelay: number | null
 }
 
 describe("quiz progression", () => {
+  it("requires at least one accepted open answer", () => {
+    const open = {
+      type: "question",
+      question: "Capital?",
+      questionType: "open",
+      answers: ["Paris"],
+      seconds: 30,
+    };
+    expect(
+      createQuizSchema.safeParse({ title: "Test", mode: "correct", steps: [open] }).success,
+    ).toBe(true);
+    expect(
+      createQuizSchema.safeParse({
+        title: "Test",
+        mode: "correct",
+        steps: [{ ...open, answers: [] }],
+      }).success,
+    ).toBe(false);
+    expect(normalizeOpenAnswer("  PaRiS  ")).toBe("paris");
+    expect(normalizeOpenAnswer("Par is")).not.toBe("paris");
+  });
+
+  it.each(["timed", "correct"] as const)(
+    "reviews open answers before applying %s scores",
+    (mode) => {
+      const step = {
+        type: "question" as const,
+        questionType: "open" as const,
+        question: "Capital?",
+        answers: ["Paris"],
+        seconds: 30,
+      };
+      let quiz: Quiz = {
+        ...newQuiz("quiz", { title: "Test", mode, steps: [step] }),
+        answerDelay: 0,
+      };
+      quiz.players = ["a", "b", "c"].map((id) => ({
+        id,
+        name: id,
+        tokenHash: id,
+        seenAt: 10000,
+        score: 2,
+      }));
+      quiz = advanceQuiz(quiz, 10000);
+      quiz = answerQuiz(quiz, "a", "  PARIS ", 13000);
+      quiz = answerQuiz(quiz, "b", "Lutetia", 28000);
+      quiz = answerQuiz(quiz, "c", "Lutetia", 28000);
+      expect(quiz.phase).toBe("review");
+      expect(quiz.players.map((player) => player.score)).toEqual([2, 2, 2]);
+      expect(openAnswerGroups(quiz.answers).map((group) => group.playerIds.length)).toEqual([1, 2]);
+      expect(() => advanceQuiz(quiz, 28000)).toThrow();
+      expect(() => gradeOpenAnswers(quiz, [{ text: "Lutetia", correct: true }])).toThrow();
+      const graded = gradeOpenAnswers(quiz, [
+        { text: "  PARIS ", correct: false },
+        { text: "Lutetia", correct: true },
+      ]);
+      expect(graded.phase).toBe("results");
+      expect(graded.players.map((player) => player.score)).toEqual(
+        mode === "timed" ? [2, 502, 502] : [2, 3, 3],
+      );
+      expect(() => gradeOpenAnswers(graded, [])).toThrow();
+    },
+  );
+
+  it("sends timed-out open questions, including unanswered ones, to review", () => {
+    const step = {
+      type: "question" as const,
+      questionType: "open" as const,
+      question: "Capital?",
+      answers: ["Paris"],
+      seconds: 5,
+    };
+    const quiz = advanceQuiz(
+      { ...newQuiz("quiz", { title: "Test", mode: "timed", steps: [step] }), answerDelay: 0 },
+      10000,
+    );
+    expect(updateQuizClock(quiz, 18000).phase).toBe("review");
+    expect(gradeOpenAnswers(updateQuizClock(quiz, 18000), []).phase).toBe("results");
+  });
+
   it("accepts two to four consecutive answers and requires the correct answer to exist", () => {
     const input = {
       title: "Test",

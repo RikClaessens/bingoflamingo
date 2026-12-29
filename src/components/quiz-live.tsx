@@ -8,6 +8,8 @@ import {
   answersStart,
   defaultAnswerDelay,
   maxAnswerDelay,
+  normalizeOpenAnswer,
+  openAnswerGroups,
   quizAnswerDelay,
   type OrganizerQuiz,
   type PublicQuiz,
@@ -344,6 +346,8 @@ function phaseText(phase: OrganizerQuiz["phase"], t: ReturnType<typeof useLangua
       return t("Get ready!");
     case "question":
       return t("Waiting for answers");
+    case "review":
+      return t("Review answers");
     case "results":
       return t("Answers");
     case "clip":
@@ -355,6 +359,98 @@ function phaseText(phase: OrganizerQuiz["phase"], t: ReturnType<typeof useLangua
     case "finished":
       return t("Quiz finished");
   }
+}
+
+function OpenAnswerList({
+  groups,
+  players,
+}: {
+  groups: { text: string; playerIds: string[]; correct?: boolean }[];
+  players: { id: string; name: string }[];
+}) {
+  const { t } = useLanguage();
+  return (
+    <div className="quiz-open-answers">
+      {groups.length === 0 && <p>{t("No answers submitted")}</p>}
+      {groups.map((group) => (
+        <div className="quiz-open-group" key={group.text}>
+          <div className="quiz-open-people">
+            {group.playerIds.map((id) => {
+              const player = players.find((entry) => entry.id === id);
+              return player ? (
+                <div className="quiz-open-person" key={id}>
+                  <Critter id={id} />
+                  <span>{player.name}</span>
+                </div>
+              ) : null;
+            })}
+          </div>
+          <div className="quiz-open-bubble">
+            {group.text}
+            {group.correct !== undefined && (
+              <strong> {group.correct ? `✓ ${t("Correct")}` : `✗ ${t("Incorrect")}`}</strong>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OpenAnswerReview({
+  quiz,
+  busy,
+  onSubmit,
+}: {
+  quiz: OrganizerQuiz;
+  busy: boolean;
+  onSubmit: (grades: { text: string; correct: boolean }[]) => void;
+}) {
+  const { t } = useLanguage();
+  const step = quiz.steps[quiz.step];
+  const groups = openAnswerGroups(quiz.answers);
+  const accepted = step?.type === "question" ? step.answers.map(normalizeOpenAnswer) : [];
+  const [overrides, setOverrides] = useState(() => new Map<string, boolean>());
+  const graded = groups
+    .map((group) => ({
+      ...group,
+      correct: overrides.get(group.text) ?? accepted.includes(normalizeOpenAnswer(group.text)),
+    }))
+    .sort((a, b) => Number(a.correct) - Number(b.correct));
+  return (
+    <div className="stack">
+      <h3>{t("Review answers")}</h3>
+      {step?.type === "question" && (
+        <p>
+          {t("Accepted correct answers")}: {step.answers.join(", ")}
+        </p>
+      )}
+      {graded.length === 0 && <p>{t("No answers submitted")}</p>}
+      {graded.map((group) => (
+        <div className="quiz-review-group" key={group.text}>
+          <OpenAnswerList groups={[group]} players={quiz.players} />
+          <button
+            type="button"
+            className="secondary"
+            aria-pressed={group.correct}
+            onClick={() =>
+              setOverrides((current) => new Map(current).set(group.text, !group.correct))
+            }
+          >
+            {group.correct ? t("Mark incorrect") : t("Mark correct")}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="primary"
+        disabled={busy}
+        onClick={() => onSubmit(graded.map(({ text, correct }) => ({ text, correct })))}
+      >
+        {t("Submit grades")}
+      </button>
+    </div>
+  );
 }
 
 function AnswerResults({ quiz }: { quiz: PublicQuiz }) {
@@ -508,6 +604,20 @@ export function QuizHost({ id }: { id: string }) {
       setBusy(false);
     }
   }
+  async function grade(grades: { text: string; correct: boolean }[]) {
+    if (!quiz) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      await api.gradeQuiz(id, token, quiz.step, quiz.round ?? 0, grades);
+      await refresh();
+    } catch (failure) {
+      setActionError(errorMessage(failure));
+      await refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
   async function setAnswerDelay(answerDelay: number | null) {
     setActionError("");
     try {
@@ -623,16 +733,30 @@ export function QuizHost({ id }: { id: string }) {
                   {t("Show answers")}
                 </button>
               )}
-              <div className="quiz-host-answers">
-                {current.answers.map((answer, i) => (
-                  <div key={i}>
-                    <b>{"ABCD"[i]}</b> {answer}{" "}
-                    {(quiz.phase === "results" || quiz.phase === "reveal") &&
-                      `(${quiz.answers.filter((entry) => entry.choice === i).length})`}{" "}
-                    {quiz.phase === "reveal" && i === current.correct ? "✓" : ""}
-                  </div>
-                ))}
-              </div>
+              {current.questionType === "open" && quiz.phase === "review" ? (
+                <OpenAnswerReview
+                  key={`${quiz.round ?? 0}:${quiz.step}`}
+                  quiz={quiz}
+                  busy={busy}
+                  onSubmit={(grades) => void grade(grades)}
+                />
+              ) : (
+                <div className="quiz-host-answers">
+                  {current.answers.map((answer, i) => (
+                    <div key={i}>
+                      {current.questionType !== "open" && <b>{"ABCD"[i]}</b>} {answer}{" "}
+                      {(quiz.phase === "results" || quiz.phase === "reveal") &&
+                        current.questionType !== "open" &&
+                        `(${quiz.answers.filter((entry) => entry.choice === i).length})`}{" "}
+                      {current.questionType !== "open" &&
+                      quiz.phase === "reveal" &&
+                      i === current.correct
+                        ? "✓"
+                        : ""}
+                    </div>
+                  ))}
+                </div>
+              )}
               <p>
                 {quiz.answers.length} / {quiz.eligible.length} {t("answered")}
               </p>
@@ -844,20 +968,40 @@ function QuizDisplay({ quiz, screen = false }: { quiz: PublicQuiz; screen?: bool
     ) : (
       <div className="quiz-center">{t("Look at the big screen")}</div>
     );
+  if (
+    step.questionType === "open" &&
+    (quiz.phase === "review" || quiz.phase === "results" || quiz.phase === "reveal")
+  )
+    return (
+      <div className="quiz-question stack">
+        <h1>{step.question}</h1>
+        <OpenAnswerList groups={quiz.openAnswers ?? []} players={quiz.players} />
+        {quiz.phase === "reveal" && step.answers && (
+          <p>
+            {t("Accepted correct answers")}: {step.answers.join(", ")}
+          </p>
+        )}
+        {quiz.phase === "review" && <p>{t("Waiting for the quizmaster")}</p>}
+      </div>
+    );
   if (quiz.phase === "results" || quiz.phase === "reveal")
     return <AnswerResults key={`${quiz.id}-${quiz.step}`} quiz={quiz} />;
   return (
     <div className="quiz-question stack">
       <div className="quiz-step-head">
         <h1>{step.question}</h1>
-        {quiz.phase === "question" && step.answers && <span className="quiz-timer">{seconds}</span>}
+        {quiz.phase === "question" && (step.answers || step.answerAvailable) && (
+          <span className="quiz-timer">{seconds}</span>
+        )}
       </div>
-      {quiz.phase === "question" && step.answers && (
+      {quiz.phase === "question" && (step.answers || step.answerAvailable) && (
         <p>
           {quiz.answered} / {quiz.eligible} {t("answered")}
         </p>
       )}
-      {step.answers ? (
+      {step.questionType === "open" && step.answerAvailable ? (
+        <p>{t("Type your answer on your device")}</p>
+      ) : step.answers ? (
         <div className="quiz-options">
           {step.answers.map((answer, i) => (
             <div className={`quiz-option quiz-option-${i}`} key={i}>
@@ -916,8 +1060,10 @@ export function QuizPlayer({ id }: { id: string }) {
   const [token, setToken] = useState(session.token);
   const { quiz, error, connected, refresh } = useQuizLive(id, "player", token);
   const [name, setName] = useState("");
+  const [openAnswer, setOpenAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState(session.error);
+  useEffect(() => setOpenAnswer(""), [quiz?.step, quiz?.round]);
   async function join(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -936,11 +1082,12 @@ export function QuizPlayer({ id }: { id: string }) {
       setBusy(false);
     }
   }
-  async function answer(choice: number, step: number) {
+  async function answer(choice: number | string, step: number) {
     setBusy(true);
     setActionError("");
     try {
       await api.answerQuiz(id, token, choice, step, quiz?.round ?? 0);
+      setOpenAnswer("");
       await refresh();
     } catch (failure) {
       setActionError(errorMessage(failure));
@@ -993,6 +1140,27 @@ export function QuizPlayer({ id }: { id: string }) {
             </div>
           ) : !quiz.me.eligible ? (
             <p>{t("You joined after this question began. Get ready for the next one!")}</p>
+          ) : step.questionType === "open" && step.answerAvailable ? (
+            <form
+              className="panel stack"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void answer(openAnswer, quiz.step);
+              }}
+            >
+              <label>
+                {t("Your answer")}
+                <input
+                  required
+                  maxLength={200}
+                  value={openAnswer}
+                  onChange={(event) => setOpenAnswer(event.target.value)}
+                />
+              </label>
+              <button className="primary" type="submit" disabled={busy || !openAnswer.trim()}>
+                {t("Submit answer")}
+              </button>
+            </form>
           ) : !step.answers ? (
             <p className="quiz-center">{t("Answers coming up…")}</p>
           ) : (
@@ -1014,7 +1182,10 @@ export function QuizPlayer({ id }: { id: string }) {
         </div>
       ) : quiz.phase === "countdown" ? (
         <QuizDisplay quiz={quiz} />
-      ) : quiz.phase === "results" || quiz.phase === "clip" || quiz.phase === "reveal" ? (
+      ) : quiz.phase === "review" ||
+        quiz.phase === "results" ||
+        quiz.phase === "clip" ||
+        quiz.phase === "reveal" ? (
         <QuizDisplay quiz={quiz} />
       ) : quiz.phase === "finished" || step?.type === "scoreboard" || step?.type === "title" ? (
         <QuizDisplay quiz={quiz} />

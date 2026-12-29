@@ -1711,6 +1711,9 @@ footer span {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
+.quiz-add-accepted-answer {
+  margin-top: 1rem;
+}
 .quiz-answer-field > label {
   display: flex;
   justify-content: space-between;
@@ -1726,6 +1729,10 @@ footer span {
   gap: 0.5rem;
 }
 .quiz-answer-input-row > input {
+  min-width: 0;
+  flex: 1;
+}
+.quiz-answer-input-row > label {
   min-width: 0;
   flex: 1;
 }
@@ -2129,6 +2136,46 @@ body:has(.quiz-screen-main) {
 }
 .quiz-question h1 {
   flex: 1;
+}
+.quiz-open-answers {
+  display: grid;
+  gap: 1rem;
+}
+.quiz-open-group {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.quiz-open-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.quiz-open-person {
+  display: grid;
+  justify-items: center;
+  width: 4rem;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.quiz-open-person img {
+  width: 3rem;
+}
+.quiz-open-bubble {
+  max-width: 100%;
+  padding: 0.8rem 1rem;
+  border-radius: 1rem;
+  background: white;
+  color: #382342;
+  overflow-wrap: anywhere;
+}
+.quiz-review-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
 }
 .quiz-timer {
   display: grid;

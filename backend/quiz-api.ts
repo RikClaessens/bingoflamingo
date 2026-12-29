@@ -6,7 +6,9 @@ import {
   answerQuiz,
   answersStart,
   createQuizSchema,
+  gradeOpenAnswers,
   newQuiz,
+  openAnswerGroups,
   quizAnswerDelay,
   quizSettingsSchema,
   resetQuiz,
@@ -52,11 +54,21 @@ function publicQuiz(quiz: Quiz, playerToken?: string) {
     step?.type === "question"
       ? {
           type: step.type,
+          ...(step.questionType ? { questionType: step.questionType } : {}),
           question: step.question,
-          ...(answersVisible ? { answers: step.answers } : {}),
+          ...(step.questionType === "open"
+            ? {
+                answerAvailable: answersVisible,
+                ...(quiz.phase === "reveal" ? { answers: step.answers } : {}),
+              }
+            : answersVisible
+              ? { answers: step.answers }
+              : {}),
           seconds: step.seconds,
           ...(quiz.phase === "clip" && step.clip ? { clip: step.clip } : {}),
-          ...(quiz.phase === "reveal" ? { correct: step.correct } : {}),
+          ...(quiz.phase === "reveal" && step.questionType !== "open"
+            ? { correct: step.correct }
+            : {}),
         }
       : step;
   return {
@@ -85,8 +97,20 @@ function publicQuiz(quiz: Quiz, playerToken?: string) {
     answered: quiz.answers.length,
     eligible: quiz.eligible.length,
     distribution:
-      (quiz.phase === "results" || quiz.phase === "reveal") && step?.type === "question"
+      (quiz.phase === "results" || quiz.phase === "reveal") &&
+      step?.type === "question" &&
+      step.questionType !== "open"
         ? step.answers.map((_, choice) => quiz.answers.filter((a) => a.choice === choice).length)
+        : undefined,
+    openAnswers:
+      step?.type === "question" &&
+      step.questionType === "open" &&
+      (quiz.phase === "review" || quiz.phase === "results" || quiz.phase === "reveal")
+        ? openAnswerGroups(quiz.answers).map(({ text, playerIds, correct }) => ({
+            text,
+            playerIds,
+            ...(quiz.phase === "reveal" ? { correct } : {}),
+          }))
         : undefined,
     me: player
       ? {
@@ -121,7 +145,7 @@ export async function quizApi(
     return response(201, { id, token: secret });
   }
   const match = path.match(
-    /^\/quizzes\/([A-Za-z0-9_-]{8})(?:\/(join|heartbeat|answer|advance|setup|settings|show-answers|reset))?$/,
+    /^\/quizzes\/([A-Za-z0-9_-]{8})(?:\/(join|heartbeat|answer|advance|grade|setup|settings|show-answers|reset))?$/,
   );
   if (!match) return response(404, { error: "Not found." });
   const id = match[1];
@@ -194,7 +218,7 @@ export async function quizApi(
       if (!player) return response(403, { error: "Player link required." });
       const { choice, step, round } = z
         .object({
-          choice: z.number().int().min(0).max(3),
+          choice: z.union([z.number().int().min(0).max(3), z.string().min(1).max(200)]),
           step: z.number().int().min(0),
           round: z.number().int().min(0).default(0),
         })
@@ -205,6 +229,27 @@ export async function quizApi(
         quiz = answerQuiz(quiz, player.id, choice, now);
       } catch (error) {
         return response(400, { error: error instanceof Error ? error.message : "Cannot answer." });
+      }
+      result = { ok: true };
+    } else if (method === "POST" && match[2] === "grade") {
+      if (!organizer) return response(403, { error: "Organizer link required." });
+      const { step, round, grades } = z
+        .object({
+          step: z.number().int().min(0),
+          round: z.number().int().min(0),
+          grades: z
+            .array(z.object({ text: z.string().min(1).max(200), correct: z.boolean() }))
+            .max(100),
+        })
+        .parse(body);
+      if (step !== quiz.step || round !== (quiz.round ?? 0) || quiz.phase !== "review")
+        return response(409, { error: "The quiz has changed. Please try again." });
+      try {
+        quiz = gradeOpenAnswers(quiz, grades);
+      } catch (error) {
+        return response(400, {
+          error: error instanceof Error ? error.message : "Cannot grade answers.",
+        });
       }
       result = { ok: true };
     } else if (method === "PUT" && match[2] === "setup") {
@@ -221,6 +266,7 @@ export async function quizApi(
             "lobby",
             "countdown",
             "question",
+            "review",
             "results",
             "clip",
             "reveal",

@@ -48,6 +48,70 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 
+it("keeps open-answer scores pending until authorized review and reveals accepted answers only afterwards", async () => {
+  const clock = vi.spyOn(Date, "now");
+  let now = Date.now();
+  clock.mockImplementation(() => now);
+  try {
+    const created = await handler(
+      event("POST", "/quizzes", {
+        title: "Open quiz",
+        mode: "timed",
+        steps: [
+          {
+            type: "question",
+            questionType: "open",
+            question: "Capital?",
+            answers: ["Paris"],
+            seconds: 30,
+          },
+        ],
+      }),
+    );
+    const { id, token } = JSON.parse(created.body ?? "{}");
+    const path = `/quizzes/${id}`;
+    const joined = await handler(event("POST", `${path}/join`, { name: "Player" }));
+    const player = JSON.parse(joined.body ?? "{}");
+    const playerEvent = (method: string, suffix: string, body: unknown) => {
+      const request = event(method, `${path}${suffix}`, body);
+      request.headers["x-player-token"] = player.token;
+      return request;
+    };
+    await handler(event("POST", `${path}/advance`, { step: -1, phase: "lobby", round: 0 }, token));
+    now += 7000;
+    const before = JSON.parse((await handler(playerEvent("GET", "", {}))).body ?? "{}");
+    expect(before.current).toMatchObject({ questionType: "open", answerAvailable: true });
+    expect(before.current).not.toHaveProperty("answers");
+    expect(
+      (await handler(playerEvent("POST", "/answer", { choice: "  PARIS ", step: 0, round: 0 })))
+        .statusCode,
+    ).toBe(200);
+    const review = JSON.parse((await handler(playerEvent("GET", "", {}))).body ?? "{}");
+    expect(review.phase).toBe("review");
+    expect(review.current).not.toHaveProperty("answers");
+    expect(review.openAnswers).toEqual([{ text: "  PARIS ", playerIds: [player.id] }]);
+    const host = JSON.parse((await handler(event("GET", path, {}, token))).body ?? "{}");
+    expect(host.players[0].score).toBe(0);
+    const grades = { step: 0, round: 0, grades: [{ text: "  PARIS ", correct: true }] };
+    expect((await handler(event("POST", `${path}/grade`, grades))).statusCode).toBe(403);
+    const results = await Promise.all([
+      handler(event("POST", `${path}/grade`, grades, token)),
+      handler(event("POST", `${path}/grade`, grades, token)),
+    ]);
+    expect(results.map((result) => result.statusCode).sort()).toEqual([200, 409]);
+    const pendingReveal = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(pendingReveal.current).not.toHaveProperty("answers");
+    expect(pendingReveal.openAnswers[0]).not.toHaveProperty("correct");
+    await handler(event("POST", `${path}/advance`, { step: 0, phase: "results", round: 0 }, token));
+    const reveal = JSON.parse((await handler(event("GET", path, {}))).body ?? "{}");
+    expect(reveal.current.answers).toEqual(["Paris"]);
+    expect(reveal.openAnswers[0].correct).toBe(true);
+    expect(reveal.players[0].score).toBe(967);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it("resets a local game once and rejects a concurrent stale reset", async () => {
   const created = await handler(
     event("POST", "/games", {

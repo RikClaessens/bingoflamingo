@@ -2,11 +2,12 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import type { PublicQuiz } from "../../shared/quiz";
+import type { OrganizerQuiz, PublicQuiz } from "../../shared/quiz";
+import { api } from "../lib/api";
 import { LanguageProvider } from "../lib/language";
-import { QuizPlayer, QuizScreen } from "./quiz-live";
+import { QuizHost, QuizPlayer, QuizScreen } from "./quiz-live";
 
-const live = vi.hoisted(() => ({ quiz: undefined as PublicQuiz | undefined }));
+const live = vi.hoisted(() => ({ quiz: undefined as PublicQuiz | OrganizerQuiz | undefined }));
 const fireworks = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
 vi.mock("fireworks-js", () => ({
   Fireworks: class {
@@ -22,6 +23,150 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it("groups open answers, sorts unmatched first and submits quizmaster overrides", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const grade = vi.spyOn(api, "gradeQuiz").mockResolvedValue({ ok: true });
+  window.history.replaceState(null, "", "#secret");
+  live.quiz = {
+    id: "quiz",
+    title: "Quiz",
+    mode: "correct",
+    phase: "review",
+    version: 1,
+    step: 0,
+    round: 0,
+    steps: [
+      {
+        type: "question",
+        questionType: "open",
+        question: "Capital?",
+        answers: ["Paris"],
+        seconds: 30,
+      },
+    ],
+    startsAt: Date.now(),
+    eligible: ["a", "b", "c"],
+    answers: [
+      { playerId: "a", choice: " paris ", score: 0, pendingScore: 1 },
+      { playerId: "b", choice: "Lutetia", score: 0, pendingScore: 1 },
+      { playerId: "c", choice: "Lutetia", score: 0, pendingScore: 1 },
+    ],
+    players: ["a", "b", "c"].map((id) => ({ id, name: id, score: 0, seenAt: Date.now() })),
+    serverNow: Date.now(),
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(createElement(LanguageProvider, null, createElement(QuizHost, { id: "quiz" }))),
+    );
+    const groups = container.querySelectorAll(".quiz-review-group");
+    expect(groups).toHaveLength(2);
+    expect(groups[0].textContent).toContain("Lutetia");
+    expect(groups[0].querySelectorAll(".quiz-open-person")).toHaveLength(2);
+    const toggle = groups[0].querySelector("button");
+    if (!toggle) throw new Error("Missing grade control");
+    await act(async () => toggle.click());
+    const submit = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Submit grades",
+    );
+    if (!submit) throw new Error("Missing submit button");
+    await act(async () => submit.click());
+    expect(grade).toHaveBeenCalledWith("quiz", "secret", 0, 0, [
+      { text: " paris ", correct: true },
+      { text: "Lutetia", correct: true },
+    ]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, "", location.pathname);
+  }
+});
+
+it("lets players submit open answers and shows grouped avatars on the screen", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const submitAnswer = vi.spyOn(api, "answerQuiz").mockResolvedValue({ ok: true });
+  localStorage.setItem("bingoflamingo.quiz.quiz", "player-token");
+  const now = Date.now();
+  const quiz: PublicQuiz = {
+    id: "quiz",
+    title: "Quiz",
+    mode: "timed",
+    phase: "question",
+    version: 1,
+    step: 0,
+    round: 0,
+    current: {
+      type: "question",
+      questionType: "open",
+      question: "Capital?",
+      answerAvailable: true,
+      seconds: 30,
+    },
+    startsAt: now,
+    answersAt: now,
+    players: [
+      { id: "a", name: "Alice", seenAt: now },
+      { id: "b", name: "Bob", seenAt: now },
+    ],
+    answered: 0,
+    eligible: 2,
+    me: { id: "a", answered: false, eligible: true },
+    serverNow: now,
+  };
+  live.quiz = quiz;
+  const player = document.createElement("div");
+  const screen = document.createElement("div");
+  document.body.append(player, screen);
+  const playerRoot = createRoot(player);
+  const screenRoot = createRoot(screen);
+  try {
+    await act(async () => {
+      playerRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizPlayer, { id: "quiz" })),
+      );
+      screenRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizScreen, { id: "quiz" })),
+      );
+    });
+    const input = player.querySelector<HTMLInputElement>("input");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!input || !setter) throw new Error("Missing open answer input");
+    await act(async () => {
+      setter.call(input, "Paris");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = player.querySelector("form");
+    if (!form) throw new Error("Missing answer form");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(submitAnswer).toHaveBeenCalledWith("quiz", "player-token", "Paris", 0, 0);
+    live.quiz = {
+      ...quiz,
+      phase: "review",
+      openAnswers: [{ text: "Paris", playerIds: ["a", "b"] }],
+    };
+    await act(async () =>
+      screenRoot.render(
+        createElement(LanguageProvider, null, createElement(QuizScreen, { id: "quiz" })),
+      ),
+    );
+    expect(screen.querySelectorAll(".quiz-open-bubble")).toHaveLength(1);
+    expect(screen.querySelectorAll(".quiz-open-person")).toHaveLength(2);
+    expect(screen.textContent).toContain("Paris");
+  } finally {
+    await act(async () => {
+      playerRoot.unmount();
+      screenRoot.unmount();
+    });
+    player.remove();
+    screen.remove();
+    localStorage.removeItem("bingoflamingo.quiz.quiz");
+  }
 });
 
 it("shows only the available answers on the screen and player page", async () => {

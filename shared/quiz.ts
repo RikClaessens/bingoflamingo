@@ -34,16 +34,30 @@ export const quizStepSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("question"),
+      questionType: z.enum(["multiple-choice", "open"]).optional(),
       question: text,
-      answers: z.array(text).min(2).max(4),
-      correct: z.number().int().min(0).max(3),
+      answers: z.array(text).min(1).max(100),
+      correct: z.number().int().min(0).max(3).optional(),
       seconds: z.number().int().min(5).max(300),
       clip: youtubeClipSchema.optional(),
     })
-    .refine((question) => question.correct < question.answers.length, {
-      path: ["correct"],
-      message: "Choose a filled-in answer as the correct answer.",
-    }),
+    .refine((question) => question.questionType === "open" || question.answers.length >= 2, {
+      path: ["answers"],
+      message: "Add at least two answers.",
+    })
+    .refine((question) => question.questionType === "open" || question.answers.length <= 4, {
+      path: ["answers"],
+      message: "Add at most four answers.",
+    })
+    .refine(
+      (question) =>
+        question.questionType === "open" ||
+        (question.correct !== undefined && question.correct < question.answers.length),
+      {
+        path: ["correct"],
+        message: "Choose a filled-in answer as the correct answer.",
+      },
+    ),
 ]);
 export const createQuizSchema = z.object({
   title: text,
@@ -59,7 +73,13 @@ export type QuizPlayer = {
   seenAt: number;
   score: number;
 };
-export type QuizAnswer = { playerId: string; choice: number; score: number };
+export type QuizAnswer = {
+  playerId: string;
+  choice: number | string;
+  score: number;
+  pendingScore?: number;
+  correct?: boolean;
+};
 export type ScoreboardEntry = { id: string; name: string; score: number };
 export type QuizScoreboard = {
   previous: ScoreboardEntry[];
@@ -74,7 +94,16 @@ export const quizSettingsSchema = z.object({ answerDelay: answerDelaySchema });
 export type Quiz = QuizInput & {
   id: string;
   version: number;
-  phase: "lobby" | "countdown" | "question" | "results" | "clip" | "reveal" | "slide" | "finished";
+  phase:
+    | "lobby"
+    | "countdown"
+    | "question"
+    | "review"
+    | "results"
+    | "clip"
+    | "reveal"
+    | "slide"
+    | "finished";
   step: number;
   startsAt: number | null;
   answerDelay?: number | null;
@@ -97,8 +126,10 @@ export type PublicQuiz = {
     | { type: "scoreboard" }
     | {
         type: "question";
+        questionType?: "multiple-choice" | "open";
         question: string;
         answers?: string[];
+        answerAvailable?: boolean;
         seconds: number;
         correct?: number;
         clip?: z.infer<typeof youtubeClipSchema>;
@@ -110,6 +141,7 @@ export type PublicQuiz = {
   answered: number;
   eligible: number;
   distribution?: number[];
+  openAnswers?: { text: string; playerIds: string[]; correct?: boolean }[];
   me?: { id: string; answered: boolean; eligible: boolean };
   serverNow: number;
   round: number;
@@ -126,6 +158,24 @@ export const quizAnswerDelay = (quiz: { answerDelay?: number | null }) =>
 // Moment the answers appear and the timer starts; null while the quizmaster has not shown them.
 export const answersStart = (quiz: { startsAt: number | null; answersAt?: number | null }) =>
   quiz.answersAt === undefined ? quiz.startsAt : quiz.answersAt;
+
+export const normalizeOpenAnswer = (answer: string) => answer.trim().toLowerCase();
+
+export function openAnswerGroups(answers: QuizAnswer[]) {
+  const groups = new Map<string, { text: string; playerIds: string[]; correct?: boolean }>();
+  for (const answer of answers) {
+    if (typeof answer.choice !== "string") continue;
+    const group = groups.get(answer.choice);
+    if (group) group.playerIds.push(answer.playerId);
+    else
+      groups.set(answer.choice, {
+        text: answer.choice,
+        playerIds: [answer.playerId],
+        correct: answer.correct,
+      });
+  }
+  return [...groups.values()];
+}
 
 export function showQuizAnswers(quiz: Quiz, now: number): Quiz {
   if (
@@ -176,7 +226,7 @@ export function advanceQuiz(quiz: Quiz, now: number): Quiz {
     return { ...quiz, phase: step?.type === "question" && step.clip ? "clip" : "reveal" };
   }
   if (quiz.phase === "clip") return { ...quiz, phase: "reveal" };
-  if (quiz.phase === "countdown" || quiz.phase === "question")
+  if (quiz.phase === "countdown" || quiz.phase === "question" || quiz.phase === "review")
     throw new Error("Wait for the question to finish.");
   if (quiz.phase === "finished") throw new Error("The quiz has finished.");
   const current =
@@ -223,7 +273,7 @@ export function updateQuizClock(quiz: Quiz, now: number): Quiz {
     start !== null &&
     now >= start + step.seconds * 1000
   )
-    return { ...quiz, phase: "results" };
+    return { ...quiz, phase: step.questionType === "open" ? "review" : "results" };
   if (quiz.phase !== "countdown" && quiz.phase !== "question") return quiz;
   const eligible = quiz.eligible.filter(
     (id) =>
@@ -235,32 +285,49 @@ export function updateQuizClock(quiz: Quiz, now: number): Quiz {
       ? "countdown"
       : eligible.length > 0 &&
           eligible.every((id) => quiz.answers.some((answer) => answer.playerId === id))
-        ? "results"
+        ? step.questionType === "open"
+          ? "review"
+          : "results"
         : "question";
   return phase !== quiz.phase || eligible.length !== quiz.eligible.length
     ? { ...quiz, phase, eligible }
     : quiz;
 }
 
-export function answerQuiz(quiz: Quiz, playerId: string, choice: number, now: number): Quiz {
+export function answerQuiz(
+  quiz: Quiz,
+  playerId: string,
+  choice: number | string,
+  now: number,
+): Quiz {
   const current = updateQuizClock(quiz, now);
   const step = current.steps[current.step];
   const start = answersStart(current);
   if (current.phase !== "question" || step?.type !== "question" || start === null || now < start)
     throw new Error("This question is not accepting answers.");
-  if (!Number.isInteger(choice) || choice < 0 || choice >= step.answers.length)
+  if (
+    step.questionType === "open"
+      ? typeof choice !== "string" || !choice.trim() || choice.length > 200
+      : typeof choice !== "number" ||
+        !Number.isInteger(choice) ||
+        choice < 0 ||
+        choice >= step.answers.length
+  )
     throw new Error("Invalid answer.");
   if (!current.eligible.includes(playerId))
     throw new Error("You joined after this question began.");
   if (current.answers.some((answer) => answer.playerId === playerId))
     throw new Error("You have already answered.");
-  const score =
-    choice === step.correct
-      ? current.mode === "correct"
-        ? 1
-        : Math.min(1000, Math.max(0, Math.ceil(1000 * (1 - (now - start) / (step.seconds * 1000)))))
-      : 0;
-  const answers = [...current.answers, { playerId, choice, score }];
+  const possibleScore =
+    current.mode === "correct"
+      ? 1
+      : Math.min(1000, Math.max(0, Math.ceil(1000 * (1 - (now - start) / (step.seconds * 1000)))));
+  const open = step.questionType === "open";
+  const score = !open && choice === step.correct ? possibleScore : 0;
+  const answers = [
+    ...current.answers,
+    { playerId, choice, score, ...(open ? { pendingScore: possibleScore } : {}) },
+  ];
   return {
     ...current,
     answers,
@@ -269,7 +336,41 @@ export function answerQuiz(quiz: Quiz, playerId: string, choice: number, now: nu
     ),
     phase:
       current.eligible.length > 0 && answers.length === current.eligible.length
-        ? "results"
+        ? open
+          ? "review"
+          : "results"
         : "question",
+  };
+}
+
+export function gradeOpenAnswers(quiz: Quiz, grades: { text: string; correct: boolean }[]): Quiz {
+  const step = quiz.steps[quiz.step];
+  if (quiz.phase !== "review" || step?.type !== "question" || step.questionType !== "open")
+    throw new Error("This question is not awaiting review.");
+  const groups = openAnswerGroups(quiz.answers);
+  const byText = new Map(grades.map((grade) => [grade.text, grade.correct]));
+  if (
+    byText.size !== grades.length ||
+    groups.length !== grades.length ||
+    groups.some((group) => !byText.has(group.text))
+  )
+    throw new Error("Review all submitted answers.");
+  const scores = new Map<string, number>();
+  const answers = quiz.answers.map((answer) => {
+    if (typeof answer.choice !== "string" || answer.pendingScore === undefined)
+      throw new Error("Invalid open answer.");
+    const correct = byText.get(answer.choice) === true;
+    const score = correct ? answer.pendingScore : 0;
+    scores.set(answer.playerId, score);
+    return { ...answer, correct, score };
+  });
+  return {
+    ...quiz,
+    answers,
+    players: quiz.players.map((player) => ({
+      ...player,
+      score: player.score + (scores.get(player.id) ?? 0),
+    })),
+    phase: "results",
   };
 }

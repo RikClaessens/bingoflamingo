@@ -46,11 +46,23 @@ export const api = {
       method: "POST",
       headers: { "x-player-token": token },
     }),
-  answerQuiz: (id: string, token: string, choice: number, step: number, round: number) =>
+  answerQuiz: (id: string, token: string, choice: number | string, step: number, round: number) =>
     request<{ ok: true }>(`/quizzes/${id}/answer`, {
       method: "POST",
       headers: { "x-player-token": token },
       body: body({ choice, step, round }),
+    }),
+  gradeQuiz: (
+    id: string,
+    token: string,
+    step: number,
+    round: number,
+    grades: { text: string; correct: boolean }[],
+  ) =>
+    request<{ ok: true }>(`/quizzes/${id}/grade`, {
+      method: "POST",
+      headers: { "x-organizer-token": token },
+      body: body({ step, round, grades }),
     }),
   advanceQuiz: (id: string, token: string, step: number, phase: Quiz["phase"], round: number) =>
     request<{ ok: true }>(`/quizzes/${id}/advance`, {

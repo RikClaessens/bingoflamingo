@@ -1,5 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronDown, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  CircleCheck,
+  ListChecks,
+  MessageSquareText,
+  Presentation,
+  Trash2,
+} from "lucide-react";
 import { Popover } from "radix-ui";
 import {
   createQuizSchema,
@@ -15,10 +25,13 @@ import { YouTubeClip } from "./youtube-clip";
 type EditorQuestion = Extract<QuizStep, { type: "question" }> & { showScoreboardAfter: boolean };
 type EditorStep = Exclude<QuizStep, { type: "question" }> | EditorQuestion;
 
-const question = (): EditorQuestion => ({
+const question = (
+  questionType: "multiple-choice" | "open" = "multiple-choice",
+): EditorQuestion => ({
   type: "question",
+  ...(questionType === "open" ? { questionType } : {}),
   question: "",
-  answers: ["", "", "", ""],
+  answers: questionType === "open" ? [""] : ["", "", "", ""],
   correct: 0,
   seconds: 30,
   showScoreboardAfter: true,
@@ -32,7 +45,10 @@ function editableSteps(steps: QuizStep[]): EditorStep[] {
       const showScoreboardAfter = steps[i + 1]?.type === "scoreboard";
       result.push({
         ...step,
-        answers: Array.from({ length: 4 }, (_, index) => step.answers[index] ?? ""),
+        answers:
+          step.questionType === "open"
+            ? step.answers
+            : Array.from({ length: 4 }, (_, index) => step.answers[index] ?? ""),
         showScoreboardAfter,
       });
       if (showScoreboardAfter) i++;
@@ -53,10 +69,11 @@ function quizSteps(steps: EditorStep[]): QuizStep[] {
   return steps.flatMap((step, index): QuizStep[] => {
     if (step.type !== "question") return [step];
     const { showScoreboardAfter, ...question } = step;
-    question.answers = question.answers.slice(
-      0,
-      question.answers[3].trim() ? 4 : question.answers[2].trim() ? 3 : 2,
-    );
+    if (question.questionType !== "open")
+      question.answers = question.answers.slice(
+        0,
+        question.answers[3].trim() ? 4 : question.answers[2].trim() ? 3 : 2,
+      );
     return showScoreboardAfter && index !== lastQuestion
       ? [question, { type: "scoreboard" }]
       : [question];
@@ -150,8 +167,8 @@ export function QuizEditor({
     [next[index], next[index + offset]] = [next[index + offset], next[index]];
     return next;
   }
-  function addQuestion() {
-    const next = [...steps, question()];
+  function addQuestion(questionType: "multiple-choice" | "open") {
+    const next = [...steps, question(questionType)];
     if (quizSteps(next).length > 50 && lastQuestion >= 0) {
       const previous = next[lastQuestion];
       if (previous.type === "question")
@@ -167,7 +184,11 @@ export function QuizEditor({
       if (!steps.length) throw new Error(t("Add at least one step."));
       if (
         steps.some(
-          (step) => step.type === "question" && !step.answers[2].trim() && step.answers[3].trim(),
+          (step) =>
+            step.type === "question" &&
+            step.questionType !== "open" &&
+            !step.answers[2].trim() &&
+            step.answers[3].trim(),
         )
       )
         throw new Error(t("Fill in answer C before adding answer D."));
@@ -281,6 +302,30 @@ export function QuizEditor({
             )}
             {step.type === "question" && (
               <>
+                <fieldset>
+                  <legend>{t("Question type")}</legend>
+                  <div className="choice-row">
+                    {(["multiple-choice", "open"] as const).map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        className={`choice ${(step.questionType ?? "multiple-choice") === kind ? "selected" : ""}`}
+                        aria-pressed={(step.questionType ?? "multiple-choice") === kind}
+                        onClick={() => {
+                          if ((step.questionType ?? "multiple-choice") !== kind)
+                            replace(index, {
+                              ...step,
+                              questionType: kind,
+                              answers: kind === "open" ? [""] : ["", "", "", ""],
+                              correct: 0,
+                            });
+                        }}
+                      >
+                        {t(kind === "open" ? "Open question" : "Multiple choice")}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
                 <label>
                   {t("Question")}
                   <input
@@ -290,51 +335,100 @@ export function QuizEditor({
                     onChange={(e) => replace(index, { ...step, question: e.target.value })}
                   />
                 </label>
-                <fieldset>
-                  <legend>{t("Choose the correct answer")}</legend>
-                  <div className="quiz-answer-editor">
-                    {step.answers.map((answer, answerIndex) => (
-                      <div
-                        className={`quiz-answer-field ${step.correct === answerIndex ? "is-correct" : ""}`}
-                        key={answerIndex}
-                      >
-                        <label htmlFor={`quiz-answer-${index}-${answerIndex}`}>
-                          {t("Answer {letter}", { letter: "ABCD"[answerIndex] })}
-                          {step.correct === answerIndex && (
-                            <span className="quiz-correct-tag">{t("Correct")}</span>
-                          )}
-                        </label>
-                        <div className="quiz-answer-input-row">
-                          <input
-                            id={`quiz-answer-${index}-${answerIndex}`}
-                            required={answerIndex < 2}
-                            maxLength={200}
-                            value={answer}
-                            onChange={(e) => {
-                              const answers = [...step.answers] as typeof step.answers;
-                              answers[answerIndex] = e.target.value;
-                              replace(index, { ...step, answers });
-                            }}
-                          />
-                          <label className="quiz-correct-choice">
+                {step.questionType === "open" ? (
+                  <fieldset>
+                    <legend>{t("Accepted correct answers")}</legend>
+                    <div className="quiz-answer-editor">
+                      {step.answers.map((answer, answerIndex) => (
+                        <div className="quiz-answer-input-row" key={answerIndex}>
+                          <label>
+                            {t("Accepted answer {number}", { number: answerIndex + 1 })}
                             <input
-                              type="radio"
-                              name={`quiz-correct-${index}`}
-                              checked={step.correct === answerIndex}
-                              onChange={() => replace(index, { ...step, correct: answerIndex })}
-                              aria-label={t("Mark answer {letter} as correct", {
-                                letter: "ABCD"[answerIndex],
-                              })}
+                              required
+                              maxLength={200}
+                              value={answer}
+                              onChange={(event) => {
+                                const answers = [...step.answers];
+                                answers[answerIndex] = event.target.value;
+                                replace(index, { ...step, answers });
+                              }}
                             />
-                            <span className="quiz-correct-check" aria-hidden="true">
-                              <Check size={16} />
-                            </span>
                           </label>
+                          {step.answers.length > 1 && (
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={t("Remove accepted answer")}
+                              onClick={() =>
+                                replace(index, {
+                                  ...step,
+                                  answers: step.answers.filter((_, i) => i !== answerIndex),
+                                })
+                              }
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          )}
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </fieldset>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      className="secondary quiz-add-accepted-answer"
+                      disabled={step.answers.length >= 100}
+                      onClick={() => replace(index, { ...step, answers: [...step.answers, ""] })}
+                    >
+                      <CircleCheck size={18} aria-hidden="true" />
+                      {t("Add accepted answer")}
+                    </button>
+                  </fieldset>
+                ) : (
+                  <fieldset>
+                    <legend>{t("Choose the correct answer")}</legend>
+                    <div className="quiz-answer-editor">
+                      {step.answers.map((answer, answerIndex) => (
+                        <div
+                          className={`quiz-answer-field ${step.correct === answerIndex ? "is-correct" : ""}`}
+                          key={answerIndex}
+                        >
+                          <label htmlFor={`quiz-answer-${index}-${answerIndex}`}>
+                            {t("Answer {letter}", { letter: "ABCD"[answerIndex] })}
+                            {step.correct === answerIndex && (
+                              <span className="quiz-correct-tag">{t("Correct")}</span>
+                            )}
+                          </label>
+                          <div className="quiz-answer-input-row">
+                            <input
+                              id={`quiz-answer-${index}-${answerIndex}`}
+                              required={answerIndex < 2}
+                              maxLength={200}
+                              value={answer}
+                              onChange={(e) => {
+                                const answers = [...step.answers] as typeof step.answers;
+                                answers[answerIndex] = e.target.value;
+                                replace(index, { ...step, answers });
+                              }}
+                            />
+                            <label className="quiz-correct-choice">
+                              <input
+                                type="radio"
+                                name={`quiz-correct-${index}`}
+                                checked={step.correct === answerIndex}
+                                onChange={() => replace(index, { ...step, correct: answerIndex })}
+                                aria-label={t("Mark answer {letter} as correct", {
+                                  letter: "ABCD"[answerIndex],
+                                })}
+                              />
+                              <span className="quiz-correct-check" aria-hidden="true">
+                                <Check size={16} />
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
                 <QuestionTimeLimit
                   seconds={step.seconds}
                   onChange={(seconds) => replace(index, { ...step, seconds })}
@@ -440,9 +534,19 @@ export function QuizEditor({
             type="button"
             className="secondary"
             disabled={stepCount >= 50}
-            onClick={addQuestion}
+            onClick={() => addQuestion("multiple-choice")}
           >
-            + {t("Add question")}
+            <ListChecks size={18} aria-hidden="true" />
+            {t("Add multiple-choice question")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={stepCount >= 50}
+            onClick={() => addQuestion("open")}
+          >
+            <MessageSquareText size={18} aria-hidden="true" />
+            {t("Add open question")}
           </button>
           <button
             type="button"
@@ -450,7 +554,8 @@ export function QuizEditor({
             disabled={stepCount >= 50}
             onClick={() => setSteps([...steps, { type: "title", title: "" }])}
           >
-            + {t("Add title slide")}
+            <Presentation size={18} aria-hidden="true" />
+            {t("Add title slide")}
           </button>
         </div>
         {stepCount >= 49 && (

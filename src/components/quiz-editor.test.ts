@@ -17,6 +17,64 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("switches question type and saves multiple accepted answers", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const input: QuizInput = {
+    title: "Quiz",
+    mode: "correct",
+    steps: [
+      { type: "question", question: "Capital?", answers: ["A", "B"], correct: 0, seconds: 30 },
+    ],
+  };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          LanguageProvider,
+          null,
+          createElement(QuizEditor, { existing: { id: "quiz", token: "secret", input } }),
+        ),
+      ),
+    );
+    const button = (text: string) => {
+      const found = [...container.querySelectorAll("button")].find(
+        (entry) => entry.textContent?.trim() === text,
+      );
+      if (!found) throw new Error(`Missing ${text}`);
+      return found;
+    };
+    await act(async () => button("Open question").click());
+    await act(async () => button("Add accepted answer").click());
+    const inputs = [...container.querySelectorAll<HTMLInputElement>(".quiz-answer-editor input")];
+    expect(inputs).toHaveLength(2);
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!setter) throw new Error("Missing input setter");
+    await act(async () => {
+      setter.call(inputs[0], "Paris");
+      inputs[0].dispatchEvent(new Event("input", { bubbles: true }));
+      setter.call(inputs[1], "City of Light");
+      inputs[1].dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = container.querySelector("form");
+    if (!form) throw new Error("Missing form");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(api.updateQuiz).toHaveBeenCalledWith("quiz", "secret", {
+      ...input,
+      steps: [{ ...input.steps[0], questionType: "open", answers: ["Paris", "City of Light"] }],
+    });
+    await act(async () => button("Multiple choice").click());
+    expect(container.querySelectorAll(".quiz-answer-editor input[type='radio']")).toHaveLength(4);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
 it("saves two to four answers, rejects a gap before D, and requires a filled correct answer", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const input: QuizInput = {
@@ -177,7 +235,7 @@ it("enables scoreboards on new questions except the last, even with a trailing t
     expect(toggles()).toHaveLength(0);
     expect(container.textContent).not.toContain("Add scoreboard");
     const add = [...container.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes("Add question"),
+      button.textContent?.includes("Add multiple-choice question"),
     );
     if (!add) throw new Error("Missing add question button");
     await act(async () => add.click());
@@ -272,7 +330,7 @@ it("allows a final question without a scoreboard at the 50-step limit", async ()
       ),
     );
     const add = [...container.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes("Add question"),
+      button.textContent?.includes("Add multiple-choice question"),
     );
     if (!add) throw new Error("Missing add question button");
     expect(add.disabled).toBe(false);
