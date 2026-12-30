@@ -218,6 +218,7 @@ it.each(["youtube", "spotify"] as const)(
         (button) => button.textContent?.includes("Mark next song"),
       );
       if (!nextSong) throw new Error("Missing next song button");
+      expect(nextSong.classList.contains("primary")).toBe(true);
       await act(async () => nextSong.click());
       expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0]);
       const input = container.querySelector<HTMLInputElement>('input[type="search"]');
@@ -243,7 +244,9 @@ it.each(["youtube", "spotify"] as const)(
         type === "spotify"
           ? "https://open.spotify.com/playlist/3cEYpjA9oz9GiPac4AsH4n"
           : "https://www.youtube.com/playlist?list=3cEYpjA9oz9GiPac4AsH4n";
-      expect(container.querySelector(`a[href="${href}"]`)).not.toBeNull();
+      expect(container.querySelector(`a[href="${href}"]`)?.classList.contains("secondary")).toBe(
+        true,
+      );
     } finally {
       await act(async () => root.unmount());
       client.clear();
@@ -280,10 +283,8 @@ it.each(["youtube", "spotify"] as const)(
     const keyboard = (target: EventTarget = document, repeat = false) => {
       target.dispatchEvent(
         new KeyboardEvent("keydown", {
-          key: "N",
-          code: "KeyN",
-          altKey: true,
-          shiftKey: true,
+          key: "ArrowRight",
+          code: "ArrowRight",
           repeat,
           bubbles: true,
         }),
@@ -292,10 +293,8 @@ it.each(["youtube", "spotify"] as const)(
     const release = () =>
       document.dispatchEvent(
         new KeyboardEvent("keyup", {
-          key: "N",
-          code: "KeyN",
-          altKey: true,
-          shiftKey: true,
+          key: "ArrowRight",
+          code: "ArrowRight",
           bubbles: true,
         }),
       );
@@ -310,6 +309,10 @@ it.each(["youtube", "spotify"] as const)(
         ),
       );
       vi.mocked(api.draw).mockClear();
+      const markButton = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+        (button) => button.textContent?.includes("Mark next song"),
+      );
+      expect(markButton?.getAttribute("aria-keyshortcuts")).toBe("ArrowRight");
       const input = container.querySelector<HTMLInputElement>('input[type="search"]');
       if (!input) throw new Error("Missing search field");
       await act(async () => {
@@ -319,6 +322,18 @@ it.each(["youtube", "spotify"] as const)(
       });
       expect(api.draw).not.toHaveBeenCalled();
       input.blur();
+      const liveTab = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+      ).find((button) => button.textContent === "Live game");
+      if (!liveTab) throw new Error("Missing live tab");
+      await act(async () => {
+        liveTab.focus();
+        keyboard(liveTab);
+        release();
+      });
+      expect(api.draw).not.toHaveBeenCalled();
+      await act(async () => liveTab.focus());
+      liveTab.blur();
       await act(async () => {
         keyboard();
         keyboard(document, true);
@@ -406,10 +421,8 @@ it("does not start another shortcut draw while a previous draw is pending", asyn
     for (const type of ["keydown", "keyup"]) {
       document.dispatchEvent(
         new KeyboardEvent(type, {
-          key: "N",
-          code: "KeyN",
-          altKey: true,
-          shiftKey: true,
+          key: "ArrowRight",
+          code: "ArrowRight",
           bubbles: true,
         }),
       );

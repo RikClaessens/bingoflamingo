@@ -28,7 +28,7 @@ function Loading({ error }: { error: unknown }) {
     </div>
   );
 }
-const nextSongHotkey = "Alt+Shift+N";
+const nextSongHotkey = "ArrowRight";
 
 function MarkNextSong({
   disabled,
@@ -59,10 +59,10 @@ function MarkNextSong({
   });
   return (
     <button
-      className="secondary"
+      className="primary"
       type="button"
       disabled={disabled}
-      aria-keyshortcuts={enabled ? "Alt+Shift+N" : undefined}
+      aria-keyshortcuts={enabled ? nextSongHotkey : undefined}
       onClick={() => void mark()}
     >
       <Check size={18} aria-hidden="true" /> {t("Mark next song")}{" "}
@@ -490,7 +490,7 @@ export function Organizer({ id }: { id: string }) {
                     )}
                   </p>
                   <a
-                    className="back"
+                    className="secondary"
                     href={
                       game.type === "spotify"
                         ? `https://open.spotify.com/playlist/${game.playlistId}`
