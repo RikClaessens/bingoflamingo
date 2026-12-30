@@ -428,8 +428,15 @@ it.each(["youtube", "spotify"] as const)(
         release();
       });
       expect(api.draw).not.toHaveBeenCalled();
-      await act(async () => liveTab.click());
-      liveTab.blur();
+      const setupTab = Array.from(
+        container.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+      ).find((button) => button.textContent === "Game setup");
+      if (!setupTab) throw new Error("Missing setup tab");
+      await vi.waitFor(() => expect(document.activeElement).toBe(setupTab));
+      await act(async () => {
+        liveTab.focus();
+        liveTab.blur();
+      });
       await act(async () => {
         keyboard();
         keyboard(document, true);
