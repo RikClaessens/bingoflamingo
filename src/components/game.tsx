@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useFormatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, RotateCcw, Shuffle, Users } from "lucide-react";
 import { Dialog, Tabs, ToggleGroup } from "radix-ui";
@@ -25,6 +26,48 @@ function Loading({ error }: { error: unknown }) {
     <div className="container">
       <p role={error ? "alert" : "status"}>{error ? errorMessage(error) : t("Loading…")}</p>
     </div>
+  );
+}
+const nextSongHotkey = "Alt+Shift+N";
+
+function MarkNextSong({
+  disabled,
+  active,
+  onMark,
+}: {
+  disabled: boolean;
+  active: boolean;
+  onMark: () => Promise<void>;
+}) {
+  const { t } = useLanguage();
+  const formatHotkey = useFormatForDisplay();
+  const marking = useRef(false);
+  const enabled = !disabled && active;
+  async function mark() {
+    if (!enabled || marking.current) return;
+    marking.current = true;
+    try {
+      await onMark();
+    } finally {
+      marking.current = false;
+    }
+  }
+  useHotkey(nextSongHotkey, () => void mark(), {
+    enabled,
+    requireReset: true,
+    ignoreDefaultPrevented: true,
+  });
+  return (
+    <button
+      className="secondary"
+      type="button"
+      disabled={disabled}
+      aria-keyshortcuts={enabled ? "Alt+Shift+N" : undefined}
+      onClick={() => void mark()}
+    >
+      <Check size={18} aria-hidden="true" /> {t("Mark next song")}{" "}
+      <kbd>{formatHotkey(nextSongHotkey)}</kbd>
+    </button>
   );
 }
 function Header({ game }: { game: Game }) {
@@ -287,6 +330,7 @@ export function Organizer({ id }: { id: string }) {
   const [resetOpen, setResetOpen] = useState(false);
   const [resetError, setResetError] = useState("");
   const [drawFilter, setDrawFilter] = useState("");
+  const [tab, setTab] = useState("live");
   const presence = useQuery({
     queryKey: ["presence", id, token],
     queryFn: () => api.presence(id, token),
@@ -362,7 +406,7 @@ export function Organizer({ id }: { id: string }) {
           {error}
         </p>
       )}
-      <Tabs.Root defaultValue="live" className="organizer-tabs">
+      <Tabs.Root value={tab} onValueChange={setTab} className="organizer-tabs">
         <Tabs.List className="organizer-tab-list" aria-label={t("Organizer")}>
           <Tabs.Trigger className="organizer-tab" value="setup">
             {t("Game setup")}
@@ -378,6 +422,7 @@ export function Organizer({ id }: { id: string }) {
           <div className="organizer-grid live-grid">
             <div className="panel stack win-panel">
               <h2>{t("Winning patterns")}</h2>
+              <small>{t("Completed rows and columns count together.")}</small>
               <ToggleGroup.Root
                 type="single"
                 className="choice-row win-toggles"
@@ -460,14 +505,11 @@ export function Organizer({ id }: { id: string }) {
                         : "Open playlist on YouTube",
                     )}
                   </a>
-                  <button
-                    className="secondary"
-                    type="button"
+                  <MarkNextSong
                     disabled={busy || !token || nextSong < 0}
-                    onClick={() => void draw(nextSong, true)}
-                  >
-                    <Check size={18} aria-hidden="true" /> {t("Mark next song")}
-                  </button>
+                    active={tab === "live" && !resetOpen}
+                    onMark={() => draw(nextSong, true)}
+                  />
                   {nextSong >= 0 && (
                     <small>
                       {t("Next song")}: {game.options[nextSong]}

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const sizeSchema = z.union([z.literal(4), z.literal(5), z.literal(6)]);
+export const numberCountSchema = z.union([z.literal(50), z.literal(75), z.literal(100)]);
 export const winRuleSchema = z.enum([
   "row",
   "column",
@@ -59,6 +60,7 @@ export const createGameSchema = z
     title: z.string().trim().min(1).max(80),
     type: z.enum(["numbers", "free", "youtube", "spotify"]),
     size: sizeSchema,
+    numberCount: numberCountSchema.optional(),
     options: z.array(z.string().trim().min(1).max(160)).max(150),
     rules: rulesSchema,
     names: z.array(z.string().trim().min(1).max(80)).max(100),
@@ -79,6 +81,17 @@ export const createGameSchema = z
     spotifyTracks: z.array(spotifyTrackSchema).max(150).optional(),
   })
   .superRefine((game, context) => {
+    if (
+      game.type === "numbers" &&
+      game.numberCount !== undefined &&
+      game.numberCount < minimumOptions(game.size)
+    ) {
+      context.addIssue({
+        code: "custom",
+        message: "Choose more numbers for this card size.",
+        path: ["numberCount"],
+      });
+    }
     if (
       new Set(game.rules).size !== game.rules.length ||
       game.rules.some((rule) => !rulesForSize(game.size).includes(rule))
@@ -133,6 +146,7 @@ export type Game = Omit<CreateGame, "options"> & {
   draws: number[];
   version: number;
   round?: number;
+  cardLayout?: "balanced-music-v1";
   createdAt: string;
 };
 
@@ -140,8 +154,8 @@ export function minimumOptions(size: number): number {
   return Math.ceil(size * size * 1.5);
 }
 
-export function numberOptions(size: number): string[] {
-  return Array.from({ length: minimumOptions(size) }, (_, index) => String(index + 1));
+export function numberOptions(size: number, count = minimumOptions(size)): string[] {
+  return Array.from({ length: count }, (_, index) => String(index + 1));
 }
 
 function hash(value: string): number {
@@ -152,9 +166,60 @@ function hash(value: string): number {
   return result >>> 0;
 }
 
-export function cardOptions(game: Pick<Game, "id" | "options" | "size">, card: number): number[] {
+function randomGenerator(seed: number) {
+  let state = seed || 1;
+  return () => {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    return (state >>> 0) / 4294967296;
+  };
+}
+
+function shuffle(options: number[], random: () => number) {
+  for (let index = options.length - 1; index > 0; index--) {
+    const swap = Math.floor(random() * (index + 1));
+    [options[index], options[swap]] = [options[swap], options[index]];
+  }
+}
+
+function balancedMusicCard(
+  game: Pick<Game, "id" | "options" | "size"> & Partial<Pick<Game, "names">>,
+  card: number,
+): number[] {
+  const count = game.size * game.size;
+  const pool = game.options.length;
+  const namedCards = game.names?.length ?? 0;
+  const groupSize = namedCards >= 2 ? namedCards : 20;
+  const group = Math.floor((card - 1) / groupSize);
+  const randomGroup = randomGenerator(hash(`${game.id}:balanced-music:${group}`));
+  const ranks = Array.from({ length: groupSize }, (_, index) => index);
+  shuffle(ranks, randomGroup);
+  const quantile = (ranks[(card - 1) % groupSize] + randomGroup()) / groupSize;
+
+  // Stratify the distribution of the last selected song for independent random cards.
+  let last = count;
+  for (; last < pool; last++) {
+    let probability = 1;
+    for (let i = 0; i < count; i++) probability *= (last - i) / (pool - i);
+    if (probability >= quantile) break;
+  }
+
+  const randomCard = randomGenerator(hash(`${game.id}:balanced-music-card:${card}`));
+  const earlier = Array.from({ length: last - 1 }, (_, index) => index);
+  shuffle(earlier, randomCard);
+  const options = [...earlier.slice(0, count - 1), last - 1];
+  shuffle(options, randomCard);
+  return options;
+}
+
+export function cardOptions(
+  game: Pick<Game, "id" | "options" | "size"> & Partial<Pick<Game, "names" | "cardLayout">>,
+  card: number,
+): number[] {
   if (!Number.isSafeInteger(card) || card < 1) throw new Error("Invalid card number.");
   if (game.options.length < game.size * game.size) throw new Error("Not enough options.");
+  if (game.cardLayout === "balanced-music-v1") return balancedMusicCard(game, card);
   let seed = hash(`${game.id}:${card}`) || 1;
   const options = game.options.map((_, index) => index);
   for (let index = options.length - 1; index > 0; index--) {
@@ -183,7 +248,7 @@ export function winningRules(
       const columns = Array.from({ length: size }, (_, column) =>
         Array.from({ length: size }, (_, row) => marked(row, column)).every(Boolean),
       ).filter(Boolean).length;
-      return Math.max(rows, columns) >= Number(rule.split("-")[1] ?? 1);
+      return rows + columns >= Number(rule.split("-")[1] ?? 1);
     }
     if (rule === "row" || rule.startsWith("row-")) {
       return (

@@ -105,6 +105,41 @@ describe("game API", () => {
     );
     expect(JSON.stringify(put.input.Item)).not.toContain(payload.token);
     expect(payload.game).not.toHaveProperty("tokenHash");
+    expect(payload.game.options).toHaveLength(75);
+  });
+  it.each([50, 75, 100])("creates number games with exactly %i numbers", async (numberCount) => {
+    const result = await handler(
+      event("POST", "/games", {
+        title: "Numbers",
+        type: "numbers",
+        size: 5,
+        options: [],
+        rules: ["lines"],
+        names: [],
+        numberCount,
+      }),
+    );
+    expect(result.statusCode).toBe(201);
+    const payload = JSON.parse(result.body ?? "{}");
+    expect(payload.game.options).toEqual(
+      Array.from({ length: numberCount }, (_, index) => String(index + 1)),
+    );
+    expect(payload.game).not.toHaveProperty("cardLayout");
+  });
+  it("rejects 50 numbers for a 6×6 card", async () => {
+    const result = await handler(
+      event("POST", "/games", {
+        title: "Numbers",
+        type: "numbers",
+        size: 6,
+        options: [],
+        rules: ["lines"],
+        names: [],
+        numberCount: 50,
+      }),
+    );
+    expect(result.statusCode).toBe(400);
+    expect(mocks.send).not.toHaveBeenCalled();
   });
   it("saves edited Spotify labels alongside the original song metadata", async () => {
     const spotifyTracks = numberOptions(4).map((number, index) => ({
@@ -131,6 +166,7 @@ describe("game API", () => {
       .input.Item.game;
     expect(stored.options).toEqual(options);
     expect(stored.spotifyTracks).toEqual(spotifyTracks);
+    expect(stored.cardLayout).toBe("balanced-music-v1");
   });
   it("requires the secret for presence and draw changes", async () => {
     expect((await handler(event("GET", `/games/${id}/presence`))).statusCode).toBe(403);

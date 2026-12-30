@@ -31,7 +31,6 @@ type ImportedSong = { key: number; label: string } & (
   | { source: "spotify"; track: SpotifyTrack }
 );
 const key = "bingoflamingo.games";
-const quizKey = "bingoflamingo.quizzes";
 function readSaved(storageKey: string): Saved[] {
   const raw = localStorage.getItem(storageKey);
   if (!raw) return [];
@@ -49,30 +48,13 @@ function readSaved(storageKey: string): Saved[] {
 export function savedGames(): Saved[] {
   return readSaved(key);
 }
-export function savedQuizzes(): Saved[] {
-  return readSaved(quizKey);
-}
 export function saveGame(game: Saved) {
   localStorage.setItem(
     key,
     JSON.stringify([game, ...savedGames().filter((saved) => saved.id !== game.id)]),
   );
 }
-export function saveQuiz(quiz: Saved) {
-  localStorage.setItem(
-    quizKey,
-    JSON.stringify([quiz, ...savedQuizzes().filter((saved) => saved.id !== quiz.id)]),
-  );
-}
-function RecentGame({
-  game,
-  onRemove,
-  quiz = false,
-}: {
-  game: Saved;
-  onRemove: (id: string) => void;
-  quiz?: boolean;
-}) {
+function RecentGame({ game, onRemove }: { game: Saved; onRemove: (id: string) => void }) {
   const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
@@ -86,12 +68,8 @@ function RecentGame({
   }
   return (
     <div className="saved-game">
-      <a href={quiz ? `/q/${game.id}/host#${game.token}` : `/${game.id}/organize#${game.token}`}>
-        <span>
-          {quiz ? `${t("Quiz")}: ` : ""}
-          {game.title}
-        </span>{" "}
-        <ArrowRight size={18} aria-hidden="true" />
+      <a href={`/${game.id}/organize#${game.token}`}>
+        <span>{game.title}</span> <ArrowRight size={18} aria-hidden="true" />
       </a>
       <AlertDialog.Root
         open={open}
@@ -185,9 +163,9 @@ export function Home() {
   const { t } = useLanguage();
   const [saved, setSaved] = useState(() => {
     try {
-      return { games: savedGames(), quizzes: savedQuizzes(), failed: false };
+      return { games: savedGames(), failed: false };
     } catch {
-      return { games: [], quizzes: [], failed: true };
+      return { games: [], failed: true };
     }
   });
   function removeRecent(id: string) {
@@ -195,17 +173,12 @@ export function Home() {
     localStorage.setItem(key, JSON.stringify(games));
     setSaved((current) => ({ ...current, games, failed: false }));
   }
-  function removeRecentQuiz(id: string) {
-    const quizzes = savedQuizzes().filter((quiz) => quiz.id !== id);
-    localStorage.setItem(quizKey, JSON.stringify(quizzes));
-    setSaved((current) => ({ ...current, quizzes, failed: false }));
-  }
   return (
     <>
       <section className="hero home-hero">
         <div className="hero-inner">
           <div>
-            <h1>{t("Welcome, Quizmaster!")}</h1>
+            <h1>{t("Let's play bingo!")}</h1>
             <p className="hero-sub">
               {t("The flamingo is happy you're here. Which game are you playing today?")}
             </p>
@@ -215,39 +188,57 @@ export function Home() {
       </section>
       <div className="container">
         <div className="home-modes">
-          <a className="home-mode home-mode-bingo" href="/bingo/create">
-            <div className="home-mode-art bingo-art" aria-hidden="true">
-              <span className="bingo-ball bingo-ball-one">7</span>
-              <span className="bingo-ball bingo-ball-two">24</span>
-              <span className="bingo-ball bingo-ball-three">B</span>
-              <span className="bingo-ball bingo-ball-four">42</span>
-              <span className="bingo-ball bingo-ball-music">
-                <Music2 size={28} />
+          <a className="home-mode home-mode-numbers" href="/bingo/create?type=numbers">
+            <div className="home-mode-art" aria-hidden="true">
+              <span className="home-mode-orbit home-mode-orbit-one">7</span>
+              <span className="home-mode-icon">
+                <Hash size={48} strokeWidth={2.5} />
               </span>
-              <span className="bingo-sparkle">✦</span>
+              <span className="home-mode-orbit home-mode-orbit-two">42</span>
             </div>
             <div className="home-mode-copy">
-              <h2>{t("Bingo")}</h2>
-              <p>{t("Numbers, words or music. Make every card a party.")}</p>
+              <h2>{t("Numbers bingo")}</h2>
+              <p>{t("A classic game of numbers, ready for your next party.")}</p>
               <span className="home-mode-action">
                 {t("Create a bingo")} <ArrowRight size={20} aria-hidden="true" />
               </span>
             </div>
           </a>
-          <a className="home-mode home-mode-quiz" href="/quiz/create">
-            <div className="home-mode-art quiz-art" aria-hidden="true">
-              <span className="quiz-mark quiz-mark-one">?</span>
-              <span className="quiz-mark quiz-mark-two">?</span>
-              <span className="quiz-buzzer">
-                <span />
+          <a className="home-mode home-mode-music" href="/bingo/create?type=music">
+            <div className="home-mode-art" aria-hidden="true">
+              <span className="home-mode-orbit home-mode-orbit-one">
+                <Music size={25} />
               </span>
-              <span className="quiz-sparkle">✦</span>
+              <span className="home-mode-icon">
+                <Music2 size={48} strokeWidth={2.5} />
+              </span>
+              <span className="home-mode-orbit home-mode-orbit-two">
+                <Sparkles size={25} />
+              </span>
             </div>
             <div className="home-mode-copy">
-              <h2>{t("Quiz")}</h2>
-              <p>{t("Big questions, quick answers and a little friendly competition.")}</p>
+              <h2>{t("Music bingo")}</h2>
+              <p>{t("Turn your favorite playlist into a sing-along bingo.")}</p>
               <span className="home-mode-action">
-                {t("Create a quiz")} <ArrowRight size={20} aria-hidden="true" />
+                {t("Create a bingo")} <ArrowRight size={20} aria-hidden="true" />
+              </span>
+            </div>
+          </a>
+          <a className="home-mode home-mode-custom" href="/bingo/create?type=custom">
+            <div className="home-mode-art" aria-hidden="true">
+              <span className="home-mode-orbit home-mode-orbit-one">
+                <Sparkles size={25} />
+              </span>
+              <span className="home-mode-icon">
+                <Text size={48} strokeWidth={2.5} />
+              </span>
+              <span className="home-mode-orbit home-mode-orbit-two">ABC</span>
+            </div>
+            <div className="home-mode-copy">
+              <h2>{t("Custom bingo")}</h2>
+              <p>{t("Make it your own with words for any occasion.")}</p>
+              <span className="home-mode-action">
+                {t("Create a bingo")} <ArrowRight size={20} aria-hidden="true" />
               </span>
             </div>
           </a>
@@ -257,15 +248,12 @@ export function Home() {
             {t("Your browser could not save this game. Bookmark your organizer link.")}
           </p>
         )}
-        {(saved.games.length > 0 || saved.quizzes.length > 0) && (
+        {saved.games.length > 0 && (
           <section className="saved">
             <h2>{t("Your games")}</h2>
             <div className="saved-list">
               {saved.games.map((game) => (
                 <RecentGame game={game} key={game.id} onRemove={removeRecent} />
-              ))}
-              {saved.quizzes.map((quiz) => (
-                <RecentGame game={quiz} key={quiz.id} quiz onRemove={removeRecentQuiz} />
               ))}
             </div>
           </section>
@@ -275,11 +263,15 @@ export function Home() {
   );
 }
 
-export function BingoCreate() {
+export type BingoChoice = "numbers" | "music" | "custom";
+export function BingoCreate({ initialType = "numbers" }: { initialType?: BingoChoice }) {
   const { t, errorMessage } = useLanguage();
   const [title, setTitle] = useState("");
-  const [type, setType] = useState<CreateGame["type"]>("numbers");
+  const [type, setType] = useState<CreateGame["type"]>(
+    initialType === "music" ? "youtube" : initialType === "custom" ? "free" : "numbers",
+  );
   const [size, setSize] = useState<4 | 5 | 6>(4);
+  const [numberCount, setNumberCount] = useState<50 | 75 | 100>(75);
   const [options, setOptions] = useState("");
   const [names, setNames] = useState("");
   const [url, setUrl] = useState("");
@@ -363,6 +355,7 @@ export function BingoCreate() {
         title,
         type,
         size,
+        ...(type === "numbers" ? { numberCount } : {}),
         rules: ["lines"],
         options: type === "free" ? lines(options) : music ? importedOptions : [],
         names: lines(names),
@@ -452,13 +445,36 @@ export function BingoCreate() {
                   key={value}
                   className={`choice ${size === value ? "selected" : ""}`}
                   aria-pressed={size === value}
-                  onClick={() => setSize(value)}
+                  onClick={() => {
+                    setSize(value);
+                    if (numberCount < minimumOptions(value)) setNumberCount(75);
+                  }}
                 >
                   {value} × {value}
                 </button>
               ))}
             </div>
           </fieldset>
+          {type === "numbers" && (
+            <fieldset>
+              <legend>{t("Number range")}</legend>
+              <div className="choice-row">
+                {([50, 75, 100] as const).map((count) => (
+                  <button
+                    type="button"
+                    key={count}
+                    className={`choice ${numberCount === count ? "selected" : ""}`}
+                    aria-pressed={numberCount === count}
+                    disabled={busy || count < minimumOptions(size)}
+                    onClick={() => setNumberCount(count)}
+                  >
+                    {t("1 to {count}", { count })}
+                  </button>
+                ))}
+              </div>
+              {size === 6 && <small>{t("A 6×6 card needs at least 75 numbers.")}</small>}
+            </fieldset>
+          )}
           {type === "free" && (
             <label>
               {t("Options, one per line")}{" "}

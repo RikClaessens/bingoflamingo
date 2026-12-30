@@ -253,6 +253,201 @@ it.each(["youtube", "spotify"] as const)(
   },
 );
 
+it.each(["youtube", "spotify"] as const)(
+  "marks the next %s song with the shortcut only when the live action is available",
+  async (type) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    window.location.hash = "secret";
+    const game: Game = {
+      id: "hotkey-party",
+      title: "Music",
+      type,
+      size: 4,
+      options: ["First", "Second"],
+      rules: ["lines"],
+      names: [],
+      draws: [],
+      version: 0,
+      createdAt: "2026-01-01T00:00:00Z",
+      playlistId: "3cEYpjA9oz9GiPac4AsH4n",
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+    client.setQueryData(["game", game.id], game);
+    client.setQueryData(["presence", game.id, "secret"], { cards: [] });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const keyboard = (target: EventTarget = document, repeat = false) => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "N",
+          code: "KeyN",
+          altKey: true,
+          shiftKey: true,
+          repeat,
+          bubbles: true,
+        }),
+      );
+    };
+    const release = () =>
+      document.dispatchEvent(
+        new KeyboardEvent("keyup", {
+          key: "N",
+          code: "KeyN",
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      );
+    try {
+      await act(async () =>
+        root.render(
+          createElement(
+            QueryClientProvider,
+            { client },
+            createElement(LanguageProvider, null, createElement(Organizer, { id: game.id })),
+          ),
+        ),
+      );
+      vi.mocked(api.draw).mockClear();
+      const input = container.querySelector<HTMLInputElement>('input[type="search"]');
+      if (!input) throw new Error("Missing search field");
+      await act(async () => {
+        input.focus();
+        keyboard(input);
+        release();
+      });
+      expect(api.draw).not.toHaveBeenCalled();
+      input.blur();
+      await act(async () => {
+        keyboard();
+        keyboard(document, true);
+        release();
+      });
+      expect(api.draw).toHaveBeenCalledTimes(1);
+      expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0]);
+
+      const setup = container.querySelector<HTMLButtonElement>(
+        '[role="tab"][data-state="inactive"]',
+      );
+      if (!setup) throw new Error("Missing setup tab");
+      await act(async () => setup.focus());
+      await act(async () => {
+        keyboard();
+        release();
+      });
+      expect(api.draw).toHaveBeenCalledTimes(1);
+      const live = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(
+        (button) => button.textContent === "Live game",
+      );
+      if (!live) throw new Error("Missing live tab");
+      await act(async () => live.focus());
+      const reset = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+        (button) => button.textContent?.includes("Reset game"),
+      );
+      if (!reset) throw new Error("Missing reset button");
+      await act(async () => reset.click());
+      await act(async () => {
+        keyboard();
+        release();
+      });
+      expect(api.draw).toHaveBeenCalledTimes(1);
+      const cancel = Array.from(document.querySelectorAll<HTMLButtonElement>("button")).find(
+        (button) => button.textContent === "Cancel",
+      );
+      if (!cancel) throw new Error("Missing cancel button");
+      await act(async () => cancel.click());
+      await act(async () => {
+        keyboard();
+        release();
+      });
+      expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0, 1]);
+      await act(async () => {
+        keyboard();
+        release();
+      });
+      expect(api.draw).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => root.unmount());
+      client.clear();
+      container.remove();
+      window.location.hash = "";
+    }
+  },
+);
+
+it("does not start another shortcut draw while a previous draw is pending", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.location.hash = "secret";
+  const game: Game = {
+    id: "busy-party",
+    title: "Music",
+    type: "spotify",
+    size: 4,
+    options: ["First", "Second"],
+    rules: ["lines"],
+    names: [],
+    draws: [],
+    version: 0,
+    createdAt: "2026-01-01T00:00:00Z",
+    playlistId: "3cEYpjA9oz9GiPac4AsH4n",
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(["game", game.id], game);
+  client.setQueryData(["presence", game.id, "secret"], { cards: [] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  let finish: ((game: Game) => void) | undefined;
+  vi.mocked(api.draw)
+    .mockClear()
+    .mockImplementationOnce(() => new Promise<Game>((resolve) => (finish = resolve)));
+  const press = () => {
+    for (const type of ["keydown", "keyup"]) {
+      document.dispatchEvent(
+        new KeyboardEvent(type, {
+          key: "N",
+          code: "KeyN",
+          altKey: true,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      );
+    }
+  };
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(LanguageProvider, null, createElement(Organizer, { id: game.id })),
+        ),
+      ),
+    );
+    await act(async () => {
+      press();
+      press();
+    });
+    expect(api.draw).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      press();
+    });
+    expect(api.draw).toHaveBeenCalledTimes(1);
+    if (!finish) throw new Error("Missing pending draw");
+    const finishDraw = finish;
+    await act(async () => finishDraw({ ...game, draws: [0], version: 1 }));
+    await act(async () => press());
+    expect(api.draw).toHaveBeenCalledTimes(2);
+    expect(client.getQueryData<Game>(["game", game.id])?.draws).toEqual([0, 1]);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    window.location.hash = "";
+  }
+});
+
 it.each(["numbers", "free"] as const)(
   "keeps one %s label through marking, unmarking, and a completed row",
   async (type) => {
@@ -318,6 +513,49 @@ it.each(["numbers", "free"] as const)(
     }
   },
 );
+
+it("shows a potential bingo for a completed row and column at the two-line threshold", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.location.hash = "secret";
+  const game: Game = {
+    id: "mixed-lines",
+    title: "Mixed lines",
+    type: "numbers",
+    size: 4,
+    options: numberOptions(4),
+    rules: ["lines-2"],
+    names: ["Player"],
+    draws: [],
+    version: 0,
+    createdAt: "2026-01-01T00:00:00Z",
+  };
+  const card = cardOptions(game, 1);
+  game.draws = [...new Set([...card.slice(0, 4), card[4], card[8], card[12]])];
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  client.setQueryData(["game", game.id], game);
+  client.setQueryData(["presence", game.id, "secret"], { cards: [1] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client },
+          createElement(LanguageProvider, null, createElement(Organizer, { id: game.id })),
+        ),
+      ),
+    );
+    expect(container.querySelector(".bingo-status")?.textContent).toBe("Potential bingo!");
+    expect(container.querySelectorAll(".mini-card .drawn")).toHaveLength(7);
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    window.location.hash = "";
+  }
+});
 
 it("updates potential wins when the organizer selects a higher row threshold", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

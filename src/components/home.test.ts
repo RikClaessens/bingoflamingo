@@ -6,6 +6,7 @@ import { LanguageProvider } from "../lib/language";
 import { BingoCreate, Home } from "./home";
 import { api } from "../lib/api";
 import { createGameSchema } from "../../shared/game";
+import { validateBingoSearch } from "../routes/bingo.create";
 
 const imported = vi.hoisted(() => ({
   spotify: Array.from({ length: 24 }, (_, index) => ({
@@ -32,23 +33,114 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("offers quiz creation and restores saved quizmaster links", async () => {
+it("offers three bingo choices and restores saved games", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   localStorage.setItem(
-    "bingoflamingo.quizzes",
-    JSON.stringify([{ id: "abcdefgh", title: "Trivia", token: "secret" }]),
+    "bingoflamingo.games",
+    JSON.stringify([{ id: "abcdefgh", title: "Party", token: "secret" }]),
   );
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   try {
     await act(async () => root.render(createElement(LanguageProvider, null, createElement(Home))));
-    expect(container.querySelector('a[href="/quiz/create"]')?.textContent).toContain("Quiz");
-    expect(container.querySelector('a[href="/q/abcdefgh/host#secret"]')?.textContent).toContain(
-      "Trivia",
+    for (const [type, title] of [
+      ["numbers", "Numbers bingo"],
+      ["music", "Music bingo"],
+      ["custom", "Custom bingo"],
+    ]) {
+      expect(
+        container.querySelector(`a[href="/bingo/create?type=${type}"]`)?.textContent,
+      ).toContain(title);
+    }
+    expect(container.querySelector('a[href="/abcdefgh/organize#secret"]')?.textContent).toContain(
+      "Party",
     );
-    expect(container.querySelector('a[href="/bingo/create"]')?.textContent).toContain("Bingo");
     expect(container.querySelector("form")).toBeNull();
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it("selects the number range, defaults to 75, and prevents 50 on 6×6 cards", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.mocked(api.create).mockClear();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(createElement(LanguageProvider, null, createElement(BingoCreate))),
+    );
+    const button = (label: string) => {
+      const element = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+        (item) => item.textContent === label,
+      );
+      if (!element) throw new Error(`Missing ${label}`);
+      return element;
+    };
+    expect(button("1 to 75").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => button("5 × 5").click());
+    expect(button("1 to 75").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => button("1 to 50").click());
+    expect(button("1 to 50").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => button("6 × 6").click());
+    expect(button("1 to 50").disabled).toBe(true);
+    expect(button("1 to 75").getAttribute("aria-pressed")).toBe("true");
+    await act(async () => button("1 to 100").click());
+    const title = container.querySelector<HTMLInputElement>("input[maxlength='80']");
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!title || !setter) throw new Error("Missing game name");
+    await act(async () => {
+      setter.call(title, "Numbers");
+      title.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const form = container.querySelector("form");
+    if (!form) throw new Error("Missing form");
+    await act(async () =>
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    );
+    expect(api.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({ type: "numbers", size: 6, numberCount: 100 }),
+    );
+    await act(async () => button("Your own words").click());
+    expect(container.textContent).not.toContain("Number range");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+  }
+});
+
+it.each([
+  [undefined, "numbers", "Numbers"],
+  ["invalid", "numbers", "Numbers"],
+  ["numbers", "numbers", "Numbers"],
+  ["music", "music", "Music bingo"],
+  ["custom", "custom", "Your own words"],
+] as const)("prefills %s as %s and allows changing it", async (input, choice, label) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { type } = validateBingoSearch({ type: input });
+  expect(type).toBe(choice);
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  try {
+    await act(async () =>
+      root.render(
+        createElement(LanguageProvider, null, createElement(BingoCreate, { initialType: type })),
+      ),
+    );
+    const buttons = Array.from(container.querySelectorAll<HTMLButtonElement>(".choice"));
+    const selected = buttons.find((button) => button.textContent === label);
+    expect(selected?.getAttribute("aria-pressed")).toBe("true");
+    const other = buttons.find(
+      (button) => button.textContent === (choice === "music" ? "Numbers" : "Music bingo"),
+    );
+    if (!other) throw new Error("Missing alternative choice");
+    await act(async () => other.click());
+    expect(other.getAttribute("aria-pressed")).toBe("true");
+    expect(selected?.getAttribute("aria-pressed")).toBe("false");
   } finally {
     await act(async () => root.unmount());
     container.remove();
