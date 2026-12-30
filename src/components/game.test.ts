@@ -10,8 +10,14 @@ import { Card, GameLanding, Organizer, Players } from "./game";
 
 vi.mock("../lib/api", () => ({
   api: {
+    game: vi.fn(),
     heartbeat: vi.fn().mockResolvedValue({ ok: true }),
     presence: vi.fn().mockResolvedValue({ cards: [1, 2] }),
+    players: vi.fn().mockImplementation(async (game: Game, _token: string, names: string[]) => ({
+      ...game,
+      names: names.map((name) => name.trim()),
+      version: game.version + 1,
+    })),
     rules: vi.fn().mockImplementation(async (game: Game, _token: string, rules: WinRule[]) => ({
       ...game,
       rules,
@@ -29,7 +35,97 @@ vi.mock("../lib/api", () => ({
 
 afterEach(() => {
   localStorage.clear();
+  vi.mocked(api.game).mockReset();
   vi.unstubAllGlobals();
+});
+
+it("edits player slots without shifting card links and hides empty slots from players", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  window.location.hash = "secret";
+  const game: Game = {
+    id: "edit-players",
+    title: "Game",
+    type: "numbers",
+    size: 4,
+    options: numberOptions(4),
+    rules: ["lines"],
+    names: ["First", "Second", "Third"],
+    draws: [1],
+    version: 0,
+    createdAt: "2026-01-01T00:00:00Z",
+  };
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  vi.mocked(api.game).mockResolvedValue(game);
+  client.setQueryData(["game", game.id], game);
+  client.setQueryData(["presence", game.id, "secret"], { cards: [] });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  const render = (page: React.ReactNode) =>
+    root.render(
+      createElement(QueryClientProvider, { client }, createElement(LanguageProvider, null, page)),
+    );
+  const button = (text: string) => {
+    const found = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      (item) => item.textContent?.trim() === text,
+    );
+    if (!found) throw new Error(`Missing ${text}`);
+    return found;
+  };
+  try {
+    await act(async () => render(createElement(Organizer, { id: game.id })));
+    await act(async () => button("Game setup").focus());
+    await act(async () => button("Edit players").click());
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!set) throw new Error("Missing input setter");
+    const update = async (label: string, value: string) => {
+      const field = [...container.querySelectorAll<HTMLInputElement>("input")].find((input) =>
+        input.closest("label")?.textContent?.includes(label),
+      );
+      if (!field) throw new Error(`Missing ${label}`);
+      await act(async () => {
+        set.call(field, value);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await update("Card 1 player", "Renamed");
+    await update("Card 2 player", "");
+    await act(async () => button("Add player").click());
+    await update("Card 4 player", "New");
+    vi.mocked(api.players).mockRejectedValueOnce(
+      new Error("The game changed. Refresh and try again."),
+    );
+    await act(async () => button("Save players").click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+      "The game changed. Refresh and try again.",
+    );
+    expect(container.querySelector<HTMLInputElement>('input[value="New"]')?.value).toBe("New");
+    await act(async () => button("Save players").click());
+    expect(api.players).toHaveBeenLastCalledWith(game, "secret", ["Renamed", "", "Third", "New"]);
+    await vi.waitFor(() =>
+      expect(client.getQueryData<Game>(["game", game.id])?.names).toEqual([
+        "Renamed",
+        "",
+        "Third",
+        "New",
+      ]),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(container.querySelector('a[href="/edit-players/cards/3"]')?.textContent).toContain(
+      "Third",
+    );
+    expect(container.querySelector('a[href="/edit-players/cards/2"]')).toBeNull();
+    await act(async () => render(createElement(Players, { id: game.id })));
+    expect(container.querySelector('a[href="/edit-players/cards/2"]')).toBeNull();
+    expect(container.querySelector('a[href="/edit-players/cards/3"]')?.textContent).toContain(
+      "Third",
+    );
+  } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+    window.location.hash = "";
+  }
 });
 
 it.each(["copied", "blocked", "denied"] as const)(
@@ -332,7 +428,7 @@ it.each(["youtube", "spotify"] as const)(
         release();
       });
       expect(api.draw).not.toHaveBeenCalled();
-      await act(async () => liveTab.focus());
+      await act(async () => liveTab.click());
       liveTab.blur();
       await act(async () => {
         keyboard();

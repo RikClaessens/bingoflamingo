@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useFormatForDisplay, useHotkey } from "@tanstack/react-hotkeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, RotateCcw, Shuffle, Users } from "lucide-react";
@@ -131,23 +131,26 @@ export function Players({ id }: { id: string }) {
             <p>{t("Find your name and tap to open your card.")}</p>
           </div>
         </div>
-        {game.names.length === 0 ? (
+        {!game.names.some(Boolean) ? (
           <p>{t("This game has no named players yet.")}</p>
         ) : (
           <ul className="player-choices">
-            {game.names.map((name, index) => (
-              <li key={index}>
-                <a href={`/${id}/cards/${index + 1}`}>
-                  <span className="player-avatar" aria-hidden="true">
-                    {Array.from(name)[0]?.toLocaleUpperCase()}
-                  </span>
-                  <span className="player-choice-name">{name}</span>
-                  <span className="player-card-number">
-                    {t("Card")} {index + 1} →
-                  </span>
-                </a>
-              </li>
-            ))}
+            {game.names.map(
+              (name, index) =>
+                name && (
+                  <li key={index}>
+                    <a href={`/${id}/cards/${index + 1}`}>
+                      <span className="player-avatar" aria-hidden="true">
+                        {Array.from(name)[0]?.toLocaleUpperCase()}
+                      </span>
+                      <span className="player-choice-name">{name}</span>
+                      <span className="player-card-number">
+                        {t("Card")} {index + 1} →
+                      </span>
+                    </a>
+                  </li>
+                ),
+            )}
           </ul>
         )}
         <a href={`/${id}`} className="secondary">
@@ -251,7 +254,7 @@ function CardContent({ game, number, status }: { game: Game; number: number; sta
           <p className="eyebrow">
             {t("Card")} #{number}
           </p>
-          <h2>{game.names[number - 1] ?? t("Open your card")}</h2>
+          <h2>{game.names[number - 1] || t("Open your card")}</h2>
         </div>
         <img src="/flamingo.png" alt="" />
       </div>
@@ -646,6 +649,7 @@ function RuleLabel({ rule }: { rule: WinRule }) {
 
 function SetupLinks({ game, token }: { game: Game; token: string }) {
   const { t } = useLanguage();
+  const [editing, setEditing] = useState(false);
   return (
     <>
       <div className="panel stack">
@@ -666,22 +670,115 @@ function SetupLinks({ game, token }: { game: Game; token: string }) {
       </div>
       <div className="panel stack">
         <h2>{t("Card links")}</h2>
-        {game.names.length === 0 ? (
+        {editing ? (
+          <PlayerEditor game={game} token={token} onClose={() => setEditing(false)} />
+        ) : (
+          <button
+            type="button"
+            className="secondary"
+            disabled={!token}
+            onClick={() => setEditing(true)}
+          >
+            {t("Edit players")}
+          </button>
+        )}
+        {!game.names.some(Boolean) ? (
           <p>{t("This game has no named players yet.")}</p>
         ) : (
           <ul className="player-list">
-            {game.names.map((name, index) => (
-              <li key={index}>
-                <a href={`/${game.id}/cards/${index + 1}`}>
-                  {name} · {t("Card")} {index + 1}
-                </a>
-                <CopyLink path={`/${game.id}/cards/${index + 1}`} label={t("Copy link")} />
-              </li>
-            ))}
+            {game.names.map(
+              (name, index) =>
+                name && (
+                  <li key={index}>
+                    <a href={`/${game.id}/cards/${index + 1}`}>
+                      {name} · {t("Card")} {index + 1}
+                    </a>
+                    <CopyLink path={`/${game.id}/cards/${index + 1}`} label={t("Copy link")} />
+                  </li>
+                ),
+            )}
           </ul>
         )}
       </div>
     </>
+  );
+}
+
+function PlayerEditor({
+  game,
+  token,
+  onClose,
+}: {
+  game: Game;
+  token: string;
+  onClose: () => void;
+}) {
+  const { t, errorMessage } = useLanguage();
+  const client = useQueryClient();
+  const [original] = useState(game);
+  const [names, setNames] = useState(game.names);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await api.players(original, token, names);
+      await client.cancelQueries({ queryKey: ["game", game.id] });
+      client.setQueryData(["game", game.id], updated);
+      onClose();
+    } catch (failure) {
+      setError(errorMessage(failure));
+      await client.invalidateQueries({ queryKey: ["game", game.id] });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="stack" onSubmit={(event) => void save(event)}>
+      <p>
+        {t(
+          "Names stay linked to their card numbers. Clear a name to remove it; card links and marks remain valid.",
+        )}
+      </p>
+      {names.map((name, index) => (
+        <label key={index}>
+          {t("Card {number} player", { number: index + 1 })}
+          <input
+            maxLength={80}
+            value={name}
+            disabled={busy}
+            onChange={(event) =>
+              setNames((current) =>
+                current.map((value, i) => (i === index ? event.target.value : value)),
+              )
+            }
+          />
+        </label>
+      ))}
+      <button
+        type="button"
+        className="secondary"
+        disabled={busy || names.length >= 100}
+        onClick={() => setNames([...names, ""])}
+      >
+        {t("Add player")}
+      </button>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="choice-row">
+        <button type="submit" className="primary" disabled={busy}>
+          {t("Save players")}
+        </button>
+        <button type="button" className="secondary" disabled={busy} onClick={onClose}>
+          {t("Cancel")}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -714,7 +811,7 @@ function OnlinePlayers({ game, cards, error }: { game: Game; cards: number[]; er
                 <summary>
                   <span className="online-dot" aria-hidden="true" />
                   <span className="online-name">
-                    {game.names[number - 1] ?? `${t("Card")} ${number}`}
+                    {game.names[number - 1] || `${t("Card")} ${number}`}
                   </span>
                   {wins.length > 0 && (
                     <strong className="bingo-status">{t("Potential bingo!")}</strong>

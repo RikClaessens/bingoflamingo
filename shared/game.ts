@@ -147,6 +147,7 @@ export type Game = Omit<CreateGame, "options"> & {
   version: number;
   round?: number;
   cardLayout?: "balanced-music-v1";
+  cardGroupSize?: number;
   createdAt: string;
 };
 
@@ -184,13 +185,13 @@ function shuffle(options: number[], random: () => number) {
 }
 
 function balancedMusicCard(
-  game: Pick<Game, "id" | "options" | "size"> & Partial<Pick<Game, "names">>,
+  game: Pick<Game, "id" | "options" | "size"> & Partial<Pick<Game, "names" | "cardGroupSize">>,
   card: number,
 ): number[] {
   const count = game.size * game.size;
   const pool = game.options.length;
   const namedCards = game.names?.length ?? 0;
-  const groupSize = namedCards >= 2 ? namedCards : 20;
+  const groupSize = game.cardGroupSize ?? (namedCards >= 2 ? namedCards : 20);
   const group = Math.floor((card - 1) / groupSize);
   const randomGroup = randomGenerator(hash(`${game.id}:balanced-music:${group}`));
   const ranks = Array.from({ length: groupSize }, (_, index) => index);
@@ -214,7 +215,8 @@ function balancedMusicCard(
 }
 
 export function cardOptions(
-  game: Pick<Game, "id" | "options" | "size"> & Partial<Pick<Game, "names" | "cardLayout">>,
+  game: Pick<Game, "id" | "options" | "size"> &
+    Partial<Pick<Game, "names" | "cardLayout" | "cardGroupSize">>,
   card: number,
 ): number[] {
   if (!Number.isSafeInteger(card) || card < 1) throw new Error("Invalid card number.");

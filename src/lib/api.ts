@@ -42,6 +42,12 @@ export const api = {
       headers: { "x-organizer-token": token },
       body: body({ version: game.version, rules }),
     }),
+  players: (game: Game, token: string, names: string[]) =>
+    request<Game>(`/games/${game.id}/players`, {
+      method: "PATCH",
+      headers: { "x-organizer-token": token },
+      body: body({ version: game.version, names }),
+    }),
   reset: (game: Game, token: string) =>
     request<Game>(`/games/${game.id}/reset`, {
       method: "PATCH",

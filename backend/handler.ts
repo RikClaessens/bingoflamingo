@@ -237,7 +237,7 @@ export async function handler(
       return json(200, { ok: true });
     }
     const match = path.match(
-      /^\/games\/([0-9a-f-]+)(?:\/(heartbeat|presence|draws|rules|reset))?$/,
+      /^\/games\/([0-9a-f-]+)(?:\/(heartbeat|presence|draws|rules|players|reset))?$/,
     );
     if (!match || !gameId.safeParse(match[1]).success) return json(404, { error: "Not found." });
     const item = await getGame(match[1]);
@@ -291,7 +291,10 @@ export async function handler(
     }
     if (
       method === "PATCH" &&
-      (match[2] === "draws" || match[2] === "rules" || match[2] === "reset")
+      (match[2] === "draws" ||
+        match[2] === "rules" ||
+        match[2] === "players" ||
+        match[2] === "reset")
     ) {
       const { version } = z.object({ version: z.number().int().min(0) }).parse(body);
       let next: Game;
@@ -311,6 +314,22 @@ export async function handler(
           return json(400, { error: "Invalid winning patterns for this card size." });
         }
         next = { ...game, rules: input.rules, version: game.version + 1 };
+      } else if (match[2] === "players") {
+        if (version !== game.version)
+          return json(409, { error: "The game changed. Refresh and try again." });
+        const { names } = z
+          .object({ names: z.array(z.string().trim().max(80)).max(100) })
+          .parse(body);
+        if (names.length < game.names.length)
+          return json(400, { error: "Existing card slots cannot be removed." });
+        next = {
+          ...game,
+          names,
+          ...(game.cardLayout === "balanced-music-v1" && game.cardGroupSize === undefined
+            ? { cardGroupSize: game.names.length >= 2 ? game.names.length : 20 }
+            : {}),
+          version: game.version + 1,
+        };
       } else {
         next = { ...game, draws: [], round: (game.round ?? 0) + 1, version: game.version + 1 };
       }

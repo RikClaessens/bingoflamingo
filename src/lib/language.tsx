@@ -68,6 +68,12 @@ const translations = {
     "Plak de URL van een openbare YouTube- of Spotify-afspeellijst. Gebruik unieke nummers, verander de volgorde niet en speel buiten de app af met shuffle uit.",
   Drawn: "Getrokken",
   "Card links": "Kaartlinks",
+  "Edit players": "Spelers bewerken",
+  "Add player": "Speler toevoegen",
+  "Save players": "Spelers opslaan",
+  "Card {number} player": "Speler van kaart {number}",
+  "Names stay linked to their card numbers. Clear a name to remove it; card links and marks remain valid.":
+    "Namen blijven gekoppeld aan hun kaartnummer. Wis een naam om die te verwijderen; kaartlinks en markeringen blijven geldig.",
   "You can change winning patterns at any time.": "Je kunt de winnende patronen altijd aanpassen.",
   Row: "Rij",
   Column: "Kolom",
@@ -200,6 +206,7 @@ const errorTranslations: Record<string, string> = {
   "Game not found or expired.": "Spel niet gevonden of verlopen.",
   "Organizer link required.": "De spelleiderlink is vereist.",
   "Invalid option.": "Ongeldige optie.",
+  "Existing card slots cannot be removed.": "Bestaande kaartnummers kunnen niet worden verwijderd.",
   "The game changed. Refresh and try again.":
     "Het spel is gewijzigd. Vernieuw de pagina en probeer het opnieuw.",
   "Winning patterns must be unique.": "Winnende patronen mogen niet dubbel voorkomen.",
